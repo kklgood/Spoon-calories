@@ -1,0 +1,197 @@
+# 🥄 숟가락 칼로리 — 프로토타입 (v0.1)
+
+사진 속 **숟가락·젓가락·카드**를 자로 삼아 그릇 크기와 담긴 양을 추정하고, 그 양에 맞춰 **칼로리와 탄단지**를 계산하는 모바일 웹앱입니다.
+아이폰 사파리에서 **홈 화면에 추가**하면 주소창 없이 네이티브 앱처럼 열리는 **PWA**(Progressive Web App)입니다. 빌드 도구도 서버도 필요 없는 정적 파일 묶음입니다.
+
+- 실행 파일: `apps/spoon-calorie/index.html` (예시 사진 내장)
+- PWA 구성: `manifest.webmanifest` · `sw.js` · `icon-192.png` · `icon-512.png` · `apple-touch-icon.png`
+- 미리보기: `preview.png` (분석 화면 · 결과 화면), `preview-today.png` (오늘의 식단), `icon-preview.png` (아이콘 크기별)
+
+---
+
+## 1. 실행 방법
+
+| 상황 | 방법 |
+| --- | --- |
+| PC | `index.html`을 Chrome/Edge/Safari로 그냥 열기 |
+| 폰에서 바로 | 파일을 폰으로 보낸 뒤 Safari/Chrome으로 열기 |
+| 홈 화면 앱(PWA) | 아래 1-1 참고 — 주소가 `https://`(또는 `localhost`)여야 합니다 |
+| 로컬 서버 | `cd apps/spoon-calorie && python3 -m http.server 8000` → `http://localhost:8000` |
+| 배포 | 이 폴더의 파일 5개(`index.html`, `manifest.webmanifest`, `sw.js`, 아이콘 3개)를 통째로 Netlify Drop·Vercel·Cloudflare Pages·GitHub Pages에 올리면 끝 |
+
+> **AI 분석이나 홈 화면 앱으로 쓰려면 `file://`로 열지 말고 로컬 서버나 배포된 주소로 열어 주세요.** `file://`에서는 브라우저가 요청을 `Origin: null`로 보내 OpenAI가 CORS로 막고, 서비스 워커도 등록되지 않습니다(앱 자체는 그대로 동작).
+
+### 1-1. 아이폰 홈 화면에 추가하기
+
+1. 사파리로 배포된 주소(https)를 연다.
+2. 하단 **공유** → **홈 화면에 추가**.
+3. 이름은 `숟가락칼로리`로 들어가고, 아이콘은 오렌지 바탕의 그릇·숟가락 아이콘이 쓰인다.
+4. 홈 화면에서 열면 주소창·탭바 없이 전체 화면(standalone)으로 뜨고, 한 번 연 뒤에는 **오프라인에서도 열린다**.
+
+- `file://`, 사설 IP의 `http://` 주소에서는 서비스 워커가 등록되지 않아 홈 화면 앱·오프라인 캐시가 동작하지 않는다. `localhost`나 `https://`(Netlify·Vercel 등)를 쓴다.
+- 기록은 사파리와 같은 저장소(`localStorage`)에 남으므로, 이후 주소가 바뀌지 않는 한 홈 화면 앱에서도 그대로 이어진다.
+
+---
+
+## 2. 화면과 기능
+
+### 분석 (첫 화면)
+- **사진 찍기** — `<input type="file" accept="image/*" capture="environment">`로 카메라가 바로 열립니다.
+- **앨범에서 고르기 / 드래그&드롭** — 갤러리 선택, PC에서는 끌어다 놓기.
+- **예시로 체험하기** — 내장 예시 사진(호박죽 + 숟가락·젓가락)으로 바로 결과 확인.
+- **기준 물체 선택** — 한식 숟가락(머리 폭 ~4cm) · 스테인리스 젓가락(~21cm) · 신용카드(8.5×5.4cm).
+- 화면 아래에 현재 모드(데모/AI)가 표시됩니다.
+
+### 분석 결과
+- 사진 위에 **기준 물체 · 그릇 크기** 태그, 신뢰도, 데모/AI 배지.
+- **예상 섭취량(kcal)** 과 무게(g).
+- **일반 앱과 비교** — 같은 사진을 '1인분'으로 잡았을 때와 숟가락 기준으로 보정했을 때를 나란히.
+- **양 보정** — 반 그릇(0.5×) / 보통(1.0×) / 수북함(1.3×), 그릇 크기 소(10cm)·중(14cm)·대(19cm)를 누르면 **무게·칼로리·탄단지가 즉시 재계산**됩니다.
+- **영양 구성** — 탄수화물·단백질·지방(g)과 칼로리 비율.
+- **오늘 식단에 추가** — 썸네일과 함께 저장하고 오늘 탭으로 이동.
+
+### 오늘의 식단
+- 목표 대비 **진행률 링**(초과하면 빨간색), 남은/초과 칼로리, 탄단지 합계.
+- 끼니별 목록(시간·무게·보정·그릇), **삭제 + 실행 취소**.
+- 오늘 기록을 일반 앱 기준으로 잡았을 때보다 얼마나 줄였는지 요약.
+
+### 설정
+- 하루 목표 칼로리(기본 2,000kcal) — 직접 입력 또는 1,600/1,800/2,000/2,500 빠른 선택.
+- **AI 분석 연결**: OpenAI API 키 입력(이 브라우저 `localStorage`에만 저장), 모델 선택(`gpt-4o-mini` / `gpt-4o`), 켜기/끄기, **키 확인**(`/v1/models` 호출로 연결 테스트).
+- 데이터 관리: 오늘 기록 지우기 / 모든 기록·키 초기화.
+
+---
+
+## 3. 계산 방식
+
+```
+무게(g) = 기준무게 × 그릇계수 × 양계수
+   그릇계수: 소 0.55 / 중 1.00 / 대 1.55
+   양계수  : 반 그릇 0.50 / 보통 1.00 / 수북함 1.30
+칼로리 = 무게 × (100g당 kcal) ÷ 100
+탄단지 = 무게 × (100g당 g) ÷ 100
+```
+
+- `기준무게`는 **중형 그릇·보통 양**일 때의 무게입니다.
+- AI가 알려준 실제 추정량(g)은 그때의 그릇·양 계수로 나눠 `기준무게`로 환산합니다. 그래서 AI 결과에서 사용자가 다시 보정해도 같은 100g당 영양값으로 일관되게 재계산됩니다.
+- 데모 모드는 업로드한 파일의 이름·크기·수정시각으로 시드를 만들어 **같은 사진은 항상 같은 결과**가 나오도록 했습니다(무작위처럼 보이지만 결정적).
+
+---
+
+## 4. 실제 AI 분석 연결
+
+1. 설정 → **OpenAI API 키**에 `sk-...` 붙여넣기 → 저장 (자동으로 AI 모드 ON)
+2. 모델 선택 — `gpt-4o-mini`(빠르고 저렴, 기본) 또는 `gpt-4o`(정확)
+3. **키 확인**으로 연결 테스트 → 분석 화면에서 사진을 올리면 실제 Vision 분석
+
+- 요청은 브라우저에서 `POST https://api.openai.com/v1/chat/completions`로 직접 나갑니다. 서버가 없어서 **키는 사용자 브라우저 밖으로 나가지 않습니다**(OpenAI 외).
+- 사진은 긴 변 1,200px JPEG로 줄여 `image_url`(detail: high)로 보내고, 응답은 `response_format: json_object`로 아래 스키마를 받습니다.
+
+```json
+{
+  "food_name": "호박죽", "emoji": "🥣",
+  "reference_found": true, "bowl_size": "small", "bowl_diameter_cm": 10,
+  "fill_level": "normal", "portion_g": 130, "kcal": 112,
+  "carbs_g": 23, "protein_g": 2.6, "fat_g": 0.8,
+  "confidence": 0.72, "app_estimate_kcal": 260,
+  "note": "숟가락 머리 폭 대비 그릇이 작아 130g 내외로 추정"
+}
+```
+
+- 키가 없거나 실패하면 **데모 시뮬레이션 모드**로 동작하고, 실패 시에는 원인(401/404/429/CORS)을 카드로 보여 준 뒤 "데모로 보기 / 다시 시도"를 제공합니다.
+- 비용은 사진 한 장에 대략 수 원~십수 원 수준(모델·해상도에 따라).
+
+### 배포 후 CORS가 막힐 때 (프록시 예시)
+
+키를 서버에 두는 방식으로 바꾸면 브라우저 노출도 막을 수 있습니다. Cloudflare Worker 예시:
+
+```js
+export default {
+  async fetch(req, env) {
+    if (req.method !== 'POST') return new Response('POST only', { status: 405 });
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENAI_API_KEY}` },
+      body: await req.text(),
+    });
+    return new Response(res.body, { status: res.status, headers: {
+      'content-type': 'application/json', 'access-control-allow-origin': '*',
+    }});
+  }
+};
+```
+
+그리고 `index.html`의 `OPENAI_URL` 상수를 Worker 주소로 바꾸고, 키 입력 없이 동작하도록 `analyzeWithAI`의 헤더 부분을 조정하면 됩니다.
+
+---
+
+## 5. 데이터 저장
+
+- `localStorage` 키 하나(`spoonCalorie.v1`)에 `{ goal, entries, apiKey, model, useAI, ref }`를 저장합니다.
+- 사진은 원본을 저장하지 않고 **168px 썸네일(JPEG)** 만 기록에 넣습니다. 저장 공간이 부족하면 오래된 기록의 썸네일부터 비웁니다.
+- 저장이 막힌 환경(사생활 보호 모드 등)에서는 메모리로 자동 대체되어 그 세션 동안만 동작합니다.
+- 초기화: 설정 → 모든 기록과 설정 초기화.
+
+---
+
+## 6. PWA(홈 화면 앱) 구성
+
+| 파일 | 역할 |
+| --- | --- |
+| `manifest.webmanifest` | 이름(`숟가락 칼로리` / `숟가락칼로리`), `display: standalone`, `theme_color`·`background_color` `#FBF3E7`, 상대경로(`./`) 아이콘 3종 |
+| `sw.js` | 오프라인 캐시 서비스 워커. 설치 시 `./`, `./index.html`, `./manifest.webmanifest`를 미리 받고(`spoon-calorie-v1`), 화면 이동은 네트워크 우선·실패하면 캐시로 대신한다 |
+| `icon-192.png` / `icon-512.png` | 안드로이드·데스크톱·설치 배너용 아이콘 |
+| `apple-touch-icon.png` (180×180) | iOS 홈 화면 아이콘 |
+| `make-icons.py` | 위 아이콘 3종을 다시 만드는 스크립트(Pillow). `icon-preview.png`도 같이 생성 |
+
+`index.html` `<head>`에 들어 있는 PWA/iOS 설정:
+
+```html
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="숟가락칼로리">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+```
+
+- 서비스 워커는 `location.protocol`이 `http`/`https`일 때만 등록합니다. `file://`로 열면 등록 시도 자체를 하지 않아 로컬 파일로 쓸 때도 그대로 동작합니다.
+- **업데이트**: 새 버전을 배포하면 서비스 워커가 새로 설치되고(`skipWaiting`), 다음 실행 때 화면 이동 요청은 네트워크에서 먼저 받아 최신 `index.html`을 보여 줍니다. 그래서 배포 후 앱을 다시 열면 바로 반영되고, 인터넷이 없으면 마지막으로 받아 둔 화면이 뜹니다.
+- 캐시 이름을 바꾸면(예: `spoon-calorie-v2`) 예전 캐시는 활성화 단계에서 지워집니다.
+
+---
+
+## 7. 파일 구조
+
+```
+apps/spoon-calorie/
+├── index.html              # 앱 전체 (HTML + CSS + JS, 예시 사진 base64 내장)
+├── manifest.webmanifest    # PWA 매니페스트
+├── sw.js                   # 오프라인 캐시 서비스 워커
+├── icon-512.png            # 앱 아이콘 512×512
+├── icon-192.png            # 앱 아이콘 192×192
+├── apple-touch-icon.png    # iOS 홈 화면 아이콘 180×180
+├── make-icons.py           # 아이콘 생성 스크립트 (icon-preview.png 포함)
+├── icon-preview.png        # 아이콘 크기별 미리보기
+├── README.md               # 이 문서
+├── preview.png             # 분석 화면 + 결과 화면 (2단)
+├── preview-today.png       # 오늘의 식단 화면
+└── shots/                  # 검증 중 캡처한 화면들(분석·결과·오늘·설정·오프라인 등)
+```
+
+---
+
+## 8. 한계와 다음 단계
+
+**지금의 한계**
+- 사진 한 장으로는 그릇의 **깊이/음식 높이**를 알 수 없습니다. 그래서 면적(지름)으로 크기를 잡고, 양은 사용자가 한 번 보정하는 구조입니다.
+- 데모 모드는 실제 사진을 보지 않고 음식 사전에서 고릅니다(체험용).
+- AI 호출은 사용자의 브라우저에서 직접 나가므로, 배포 환경에 따라 CORS 프록시가 필요할 수 있습니다.
+- 계산값은 참고용이며 의료·영양 처방이 아닙니다.
+
+**제품화 순서 제안**
+1. 기준 물체를 **자동 감지**(YOLO/SAM)해서 사용자가 고르지 않아도 되게
+2. 그릇 윤곽 검출 + 원근 보정으로 지름을 실제 cm로 계산, 높이는 사용자 1회 입력
+3. 끼니·주간 리포트, 목표 대비 영양 밸런스, 사진 기록 타임라인
+4. 계정 로그인 + 동기화, 무료 횟수 제한 / 월 구독
+5. 지금의 PWA(홈 화면 앱)에 계정·푸시 알림 붙이기 → 필요하면 Capacitor 등으로 앱스토어 포장
