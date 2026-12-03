@@ -334,12 +334,21 @@
   .coach-foot span{ min-width:0; }
   .coach-foot .link{ white-space:nowrap; }
   .result-cta{
-    position:sticky; bottom:0; z-index:5; display:grid; grid-template-columns:1fr auto; gap:8px;
+    position:sticky; bottom:0; z-index:5; display:flex; flex-direction:column; gap:8px;
     padding:14px 0 calc(10px + env(safe-area-inset-bottom));
     background:linear-gradient(rgba(251,243,231,0), #FBF3E7 45%);
     margin-top:4px;
   }
+  .result-cta .cta-row{ display:grid; grid-template-columns:1fr auto; gap:8px; }
   .result-cta .btn.ghost{ padding:14px 16px; }
+  /* 인스타 챌린지 카드 버튼 — 그라데이션 테두리 */
+  .btn.insta{
+    background:linear-gradient(#FFFFFF,#FFFFFF) padding-box,
+               linear-gradient(100deg,#F5B871,#E2662A 52%,#C2537E) border-box;
+    border:1.6px solid transparent; color:#8E4A22;
+    box-shadow:0 8px 20px rgba(226,102,42,.14);
+  }
+  .btn.insta svg{ color:#E2662A; }
   .error-card{ text-align:center; padding:26px 20px; }
   .error-card .err-icon{ font-size:30px; margin-bottom:10px; }
   .error-card h2{ margin:0 0 8px; font-size:17px; letter-spacing:-.4px; }
@@ -459,6 +468,40 @@
   .about{ font-size:11px; line-height:1.7; color:var(--ink3); }
   .about b{ color:var(--ink2); }
   .danger{ color:#C0453A; }
+  /* ---------- 인스타 챌린지 카드 ---------- */
+  .cm{
+    position:absolute; inset:0; z-index:55; display:flex; align-items:center; justify-content:center;
+    padding:16px; background:rgba(32,23,14,.62); backdrop-filter:blur(9px);
+    animation:fadeIn .2s ease both;
+  }
+  .cm[hidden]{ display:none !important; }
+  .cm-box{
+    width:100%; max-width:352px; max-height:100%; overflow-y:auto; -webkit-overflow-scrolling:touch;
+    background:#FBF3E7; border-radius:26px; padding:13px 13px 14px;
+    box-shadow:0 26px 60px rgba(0,0,0,.34); border:1px solid rgba(255,255,255,.55);
+    animation:cardIn .26s cubic-bezier(.2,.7,.3,1) both;
+  }
+  @keyframes cardIn{ from{ opacity:0; transform:translateY(10px) scale(.98); } to{ opacity:1; transform:none; } }
+  .cm-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 3px 10px; }
+  .cm-head b{ display:block; font-size:14px; letter-spacing:-.4px; }
+  .cm-head span{ display:block; font-size:10px; color:var(--ink3); font-weight:700; margin-top:2px; letter-spacing:-.1px; }
+  .cm-x{
+    width:30px; height:30px; flex:0 0 auto; border:0; border-radius:10px; background:#F4EADC;
+    color:#8B7B6A; font-size:17px; line-height:1; cursor:pointer;
+  }
+  .cm-stage{
+    position:relative; border-radius:16px; overflow:hidden; background:#EFE3D3;
+    box-shadow:0 12px 26px rgba(80,50,20,.16);
+  }
+  .cm-stage canvas{ display:block; width:100%; height:auto; }
+  .cm-fields{ display:grid; grid-template-columns:76px 1fr; gap:7px; margin-top:10px; }
+  .cm-field{ min-width:0; }
+  .cm-field label{ display:block; font-size:9.5px; font-weight:900; color:var(--ink3); margin:0 0 4px 2px; letter-spacing:-.1px; }
+  .cm-field .input{ padding:9px 10px; font-size:12px; border-radius:11px; }
+  .cm-field textarea.input{ height:46px; padding:7px 9px; line-height:1.4; resize:none; font-size:11.5px; }
+  .cm-field input[type="number"]{ text-align:center; font-variant-numeric:tabular-nums; }
+  .cm-actions{ display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:10px; }
+  .cm-note{ margin:9px 2px 0; font-size:10px; line-height:1.5; color:var(--ink3); font-weight:600; text-align:center; }
   /* ---------- toast ---------- */
   .toast{
     position:absolute; left:50%; bottom:calc(84px + env(safe-area-inset-bottom));
@@ -584,6 +627,37 @@
       </div>
       <ul class="scan-steps" id="scanSteps"></ul>
       <button class="scan-cancel" id="scanCancel" type="button">취소</button>
+    </div>
+  </div>
+
+  <!-- ============ 인스타 챌린지 카드 ============ -->
+  <div class="cm" id="cardModal" hidden>
+    <div class="cm-box" role="dialog" aria-modal="true" aria-labelledby="cardModalTitle">
+      <div class="cm-head">
+        <div>
+          <b id="cardModalTitle">인스타 챌린지 카드</b>
+          <span>피드 4:5 · 1080×1350 PNG</span>
+        </div>
+        <button class="cm-x" type="button" data-act="card-close" aria-label="닫기">×</button>
+      </div>
+      <div class="cm-stage">
+        <canvas id="cardCanvas" width="1080" height="1350" aria-label="챌린지 카드 미리보기"></canvas>
+      </div>
+      <div class="cm-fields">
+        <div class="cm-field">
+          <label for="cardDay">Day</label>
+          <input class="input" id="cardDay" type="number" inputmode="numeric" min="1" max="999" step="1">
+        </div>
+        <div class="cm-field">
+          <label for="cardMemo">한 줄 코멘트</label>
+          <textarea class="input" id="cardMemo" rows="2" maxlength="90" autocomplete="off" spellcheck="false" placeholder="비우면 기본 코멘트로 채워져요"></textarea>
+        </div>
+      </div>
+      <div class="cm-actions">
+        <button class="btn primary" type="button" data-act="card-save">이미지 저장</button>
+        <button class="btn ghost" type="button" data-act="card-share">공유하기</button>
+      </div>
+      <p class="cm-note">저장하면 1080×1350 PNG 파일로 내려받아요. 인스타 피드에 그대로 올릴 수 있어요.</p>
     </div>
   </div>
 
@@ -1371,8 +1445,14 @@
         '</div>' +
 
         '<div class="result-cta">' +
-          '<button class="btn primary" type="button" data-act="add">오늘 식단에 추가</button>' +
-          '<button class="btn ghost" type="button" data-act="retake">다시</button>' +
+          '<button class="btn insta block" type="button" data-act="make-card">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="3.2" width="17.6" height="17.6" rx="5.2"/><circle cx="12" cy="12" r="4.1"/><circle cx="17.2" cy="6.9" r="1.05" fill="currentColor" stroke="none"/></svg>' +
+            '인스타 챌린지 카드 만들기' +
+          '</button>' +
+          '<div class="cta-row">' +
+            '<button class="btn primary" type="button" data-act="add">오늘 식단에 추가</button>' +
+            '<button class="btn ghost" type="button" data-act="retake">다시</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
   }
@@ -1526,6 +1606,435 @@
     if (kind === 'bowl' && BOWLS[value]) analysis.bowl = value;
     if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
     updateResult();
+  }
+
+  /* ============================================================
+     인스타 챌린지 카드 (canvas 1080×1350, 피드 4:5)
+     ============================================================ */
+  var CARD_W = 1080, CARD_H = 1350;
+  var CARD_FONT = '"Pretendard","Pretendard Variable","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif';
+  var card = { day: 1, memo: '', token: 0, blob: null };
+
+  function cardFont(size, weight) { return (weight || 700) + ' ' + size + 'px ' + CARD_FONT; }
+
+  /* 누적 기록일 — 기록이 남아 있는 날짜 수(오늘 포함, 최소 1) */
+  function cardDayNumber() {
+    var seen = {}, n = 0;
+    (state.entries || []).forEach(function (e) {
+      var d = new Date(e.at || 0);
+      var k = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+      if (!seen[k]) { seen[k] = 1; n++; }
+    });
+    return Math.max(1, n);
+  }
+
+  function cardCompare(p, a) {
+    var appEst = Math.max(10, a.appEst || Math.round(p.kcal * 1.8 / 10) * 10);
+    var diff = appEst - p.kcal;
+    var pct = appEst ? Math.round(Math.abs(diff) / appEst * 100) : 0;
+    return {
+      appEst: appEst,
+      text: diff > 0
+        ? '일반 앱 ' + won(appEst) + 'kcal 대비 약 ' + pct + '% 적게'
+        : diff < 0
+          ? '일반 앱 ' + won(appEst) + 'kcal보다 약 ' + pct + '% 많게'
+          : '일반 앱 ' + won(appEst) + 'kcal와 거의 같아요',
+      tone: diff > 0 ? 'less' : (diff < 0 ? 'more' : 'same')
+    };
+  }
+
+  function cardData() {
+    var a = analysis;
+    if (!a) return null;
+    var p = computePortion(a);
+    var bowl = BOWLS[a.bowl] || BOWLS.medium;
+    var fill = FILLS[a.fill] || FILLS.normal;
+    var ref = REFS[a.ref] || REFS.spoon;
+    var now = new Date();
+    return {
+      name: a.name,
+      kcal: p.kcal,
+      meta: '약 ' + won(p.weight) + 'g · ' + fill.name + ' · ' + bowl.name + '형 그릇',
+      cmp: cardCompare(p, a),
+      refTag: ref.short + ' ' + ref.dim + ' 기준',
+      memo: card.memo || foodTip(a, currentGoalKey()),
+      day: card.day,
+      photo: a.photo,
+      date: now.getFullYear() + '.' + ('0' + (now.getMonth() + 1)).slice(-2) + '.' + ('0' + now.getDate()).slice(-2)
+    };
+  }
+
+  function roundPath(ctx, x, y, w, h, r) {
+    var rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  /* object-fit: cover 와 같은 중앙 크롭 */
+  function drawCover(ctx, img, x, y, w, h, r) {
+    var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if (!iw || !ih) return;
+    var scale = Math.max(w / iw, h / ih);
+    var sw = w / scale, sh = h / scale;
+    var sx = (iw - sw) / 2, sy = (ih - sh) / 2;
+    ctx.save();
+    roundPath(ctx, x, y, w, h, r);
+    ctx.clip();
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+    ctx.restore();
+  }
+
+  /* 한글 줄바꿈 — 글자 폭을 재서 줄을 나누고, 공백이 있으면 공백에서 끊습니다. */
+  function wrapText(ctx, text, maxWidth, maxLines) {
+    var src = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!src) return [];
+    var lines = [];
+    var rest = src;
+    while (rest.length && lines.length < maxLines) {
+      if (ctx.measureText(rest).width <= maxWidth) { lines.push(rest); rest = ''; break; }
+      var lo = 1, hi = rest.length, best = 1;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (ctx.measureText(rest.slice(0, mid)).width <= maxWidth) { best = mid; lo = mid + 1; }
+        else hi = mid - 1;
+      }
+      var cut = rest.slice(0, best);
+      var sp = cut.lastIndexOf(' ');
+      if (sp > 0) cut = cut.slice(0, sp);
+      lines.push(cut.replace(/\s+$/, ''));
+      rest = rest.slice(cut.length).replace(/^\s+/, '');
+    }
+    if (rest.length && lines.length) {
+      var last = lines[lines.length - 1];
+      while (last.length > 1 && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+      lines[lines.length - 1] = last + '…';
+    }
+    return lines;
+  }
+
+  /* 브랜드 미니 숟가락 아이콘 */
+  function drawSpoonMark(ctx, x, y, s, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.6, s * 0.075);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.ellipse(0, -s * 0.31, s * 0.125, s * 0.19, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.12);
+    ctx.lineTo(0, s * 0.44);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCardPill(ctx, x, y, h, text, bg, fg, size) {
+    ctx.font = cardFont(size || 26, 800);
+    var w = ctx.measureText(text).width + 44;
+    roundPath(ctx, x, y, w, h, h / 2);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 22, y + h / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
+    return w;
+  }
+
+  function drawChallengeCard(cv, d, img) {
+    var ctx = cv.getContext('2d');
+    if (!ctx || !d) return;
+    var M = 72, innerW = CARD_W - M * 2;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, CARD_W, CARD_H);
+
+    /* 배경 — 크림 바탕에 위쪽 은은한 빛, 아래쪽 따뜻한 그늘 */
+    ctx.fillStyle = '#FBF3E7';
+    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    var glow = ctx.createRadialGradient(CARD_W * 0.5, -180, 80, CARD_W * 0.5, -180, 1150);
+    glow.addColorStop(0, 'rgba(255,255,255,.92)');
+    glow.addColorStop(0.55, 'rgba(255,248,238,.42)');
+    glow.addColorStop(1, 'rgba(255,248,238,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    var shade = ctx.createLinearGradient(0, CARD_H - 430, 0, CARD_H);
+    shade.addColorStop(0, 'rgba(238,214,186,0)');
+    shade.addColorStop(1, 'rgba(236,211,182,.55)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, CARD_H - 430, CARD_W, 430);
+
+    /* 얇은 프레임 */
+    ctx.strokeStyle = 'rgba(206,172,136,.42)';
+    ctx.lineWidth = 2;
+    roundPath(ctx, 30, 30, CARD_W - 60, CARD_H - 60, 34);
+    ctx.stroke();
+
+    /* 상단 — #내숟가락챌린지 배지 + Day */
+    var badge = '#내숟가락챌린지';
+    ctx.font = cardFont(27, 800);
+    var bw = ctx.measureText(badge).width + 46;
+    roundPath(ctx, M, 74, bw, 58, 29);
+    ctx.fillStyle = '#FFE8D6';
+    ctx.fill();
+    ctx.fillStyle = '#B9521D';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badge, M + 23, 104);
+
+    var dayTxt = 'Day ' + (d.day < 10 ? '0' + d.day : String(d.day));
+    var dw = ctx.measureText(dayTxt).width + 44;
+    roundPath(ctx, CARD_W - M - dw, 74, dw, 58, 29);
+    ctx.fillStyle = '#241C14';
+    ctx.fill();
+    ctx.fillStyle = '#FDF6EC';
+    ctx.fillText(dayTxt, CARD_W - M - dw + 22, 104);
+    ctx.textBaseline = 'alphabetic';
+
+    /* 사진 — 둥근 모서리 32px, 중앙 크롭 */
+    var px = M, py = 168, pw = innerW, ph = 660, pr = 32;
+    ctx.save();
+    ctx.shadowColor = 'rgba(80,50,20,.20)';
+    ctx.shadowBlur = 36;
+    ctx.shadowOffsetY = 16;
+    roundPath(ctx, px - 10, py - 10, pw + 20, ph + 20, pr + 10);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.restore();
+
+    if (img) {
+      drawCover(ctx, img, px, py, pw, ph, pr);
+    } else {
+      roundPath(ctx, px, py, pw, ph, pr);
+      ctx.fillStyle = '#EFE3D3';
+      ctx.fill();
+    }
+
+    /* 사진 위 기준 물체 태그 */
+    ctx.font = cardFont(23, 800);
+    var tagW = ctx.measureText(d.refTag).width + 36;
+    ctx.save();
+    ctx.globalAlpha = 0.94;
+    roundPath(ctx, px + 22, py + ph - 22 - 48, tagW, 48, 24);
+    ctx.fillStyle = '#FFFDF9';
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#6B5F52';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(d.refTag, px + 40, py + ph - 22 - 23);
+    ctx.textBaseline = 'alphabetic';
+
+    /* 음식 이름 + 무게/양 */
+    var ny = py + ph + 78;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#241C14';
+    ctx.font = cardFont(54, 800);
+    var nameLines = wrapText(ctx, d.name, innerW, 1);
+    ctx.fillText(nameLines[0] || '', M, ny);
+
+    ctx.font = cardFont(26, 700);
+    ctx.fillStyle = '#A0927F';
+    ctx.fillText(d.meta, M, ny + 46);
+
+    /* 핵심 숫자 — 112 kcal */
+    var ky = ny + 186;
+    var numTxt = won(d.kcal);
+    ctx.font = cardFont(112, 800);
+    ctx.fillStyle = '#241C14';
+    ctx.fillText(numTxt, M, ky);
+    var numW = ctx.measureText(numTxt).width;
+    ctx.font = cardFont(34, 800);
+    ctx.fillStyle = '#8B7B6A';
+    ctx.fillText('kcal', M + numW + 14, ky - 8);
+    var unitRight = M + numW + 14 + ctx.measureText('kcal').width;
+
+    /* 비교 문구 — 숫자 옆에 들어가면 나란히, 아니면 아래에 (글짜 크기를 한 단계 줄여 먼저 시도) */
+    var tone = d.cmp.tone;
+    var bg = tone === 'less' ? 'rgba(46,125,91,.10)' : (tone === 'more' ? 'rgba(194,83,25,.10)' : 'rgba(110,98,85,.10)');
+    var fg = tone === 'less' ? '#25714A' : (tone === 'more' ? '#B9521D' : '#6E6255');
+    var pillSize = 26, cmpW = 0, pillX = 0, sameLine = false;
+    var sizes = [26, 22];
+    for (var si = 0; si < sizes.length; si++) {
+      ctx.font = cardFont(sizes[si], 800);
+      var wTry = ctx.measureText(d.cmp.text).width + 44;
+      if (CARD_W - M - wTry > unitRight + 38) {
+        pillSize = sizes[si]; cmpW = wTry; pillX = CARD_W - M - wTry; sameLine = true; break;
+      }
+    }
+    var pillY, under = false;
+    if (sameLine) {
+      pillY = ky - 84;
+    } else {
+      under = true;
+      pillSize = 22;
+      ctx.font = cardFont(22, 800);
+      cmpW = ctx.measureText(d.cmp.text).width + 44;
+      pillX = M;
+      pillY = ky + 18;
+    }
+    drawCardPill(ctx, pillX, pillY, 56, d.cmp.text, bg, fg, pillSize);
+
+    /* 구분선 + 코치 한 줄 */
+    var lineY = under ? pillY + 56 + 26 : pillY + 56 + 57;
+    ctx.strokeStyle = 'rgba(214,183,150,.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(M, lineY);
+    ctx.lineTo(CARD_W - M, lineY);
+    ctx.stroke();
+
+    var chY = lineY + (under ? 44 : 60);
+    var lh = 44;
+    ctx.font = cardFont(28, 700);
+    var memoLines = wrapText(ctx, d.memo, innerW - 34, under ? 1 : 2);
+    if (memoLines.length) {
+      ctx.fillStyle = 'rgba(226,102,42,.85)';
+      roundPath(ctx, M, chY - 32, 6, lh * (memoLines.length - 1) + 44, 3);
+      ctx.fill();
+      ctx.fillStyle = '#6E6255';
+      for (var i = 0; i < memoLines.length; i++) ctx.fillText(memoLines[i], M + 30, chY + i * lh);
+    }
+
+    /* 최하단 — 브랜드 표기 */
+    var footY = CARD_H - 54;
+    ctx.strokeStyle = 'rgba(214,183,150,.45)';
+    ctx.beginPath();
+    ctx.moveTo(M, footY - 44);
+    ctx.lineTo(CARD_W - M, footY - 44);
+    ctx.stroke();
+
+    drawSpoonMark(ctx, M + 14, footY - 8, 30, '#B4592A');
+    ctx.font = cardFont(25, 800);
+    ctx.fillStyle = '#8B7B6A';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('숟가락 칼로리', M + 40, footY - 7);
+
+    ctx.textAlign = 'right';
+    ctx.font = cardFont(23, 700);
+    ctx.fillStyle = '#A0927F';
+    ctx.fillText(d.date, CARD_W - M, footY - 7);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    /* 공유용 PNG 미리 만들어 두기 */
+    card.blob = null;
+    if (cv.toBlob) cv.toBlob(function (b) { card.blob = b; }, 'image/png');
+  }
+
+  function renderChallengeCard() {
+    var cv = $('#cardCanvas');
+    if (!cv || !analysis) return Promise.resolve();
+    var token = ++card.token;
+    var d = cardData();
+    return loadImage(d.photo).then(function (img) {
+      if (token === card.token) drawChallengeCard(cv, d, img);
+    }, function () {
+      if (token === card.token) drawChallengeCard(cv, d, null);
+    });
+  }
+
+  /* 입력칸에 지금 적힌 값으로 카드 상태를 맞춤 */
+  function syncCardInputs() {
+    var dayEl = $('#cardDay'), memoEl = $('#cardMemo');
+    if (dayEl) {
+      var n = parseInt(dayEl.value, 10);
+      card.day = clamp(isFinite(n) && n > 0 ? n : 1, 1, 999);
+    }
+    if (memoEl) card.memo = String(memoEl.value || '').slice(0, 90);
+  }
+
+  function openCardModal() {
+    if (!analysis) return;
+    card.day = cardDayNumber();
+    card.memo = foodTip(analysis, currentGoalKey());
+    $('#cardDay').value = String(card.day);
+    $('#cardMemo').value = card.memo;
+    $('#cardModal').hidden = false;
+    card.token++;
+    renderChallengeCard();
+  }
+
+  function closeCardModal() {
+    var modal = $('#cardModal');
+    if (modal) modal.hidden = true;
+    card.token++;
+  }
+
+  function cardFileName() {
+    var day = card.day < 10 ? '0' + card.day : String(card.day);
+    return 'spoon-challenge-day' + day + '.png';
+  }
+
+  function cardBlob() {
+    return new Promise(function (resolve, reject) {
+      var cv = $('#cardCanvas');
+      if (!cv) { reject(new Error('카드를 찾지 못했어요.')); return; }
+      if (card.blob) { resolve(card.blob); return; }
+      if (cv.toBlob) {
+        cv.toBlob(function (b) { b ? resolve(b) : reject(new Error('이미지를 만들지 못했어요.')); }, 'image/png');
+        return;
+      }
+      try {
+        var data = cv.toDataURL('image/png');
+        var bin = window.atob(data.split(',')[1]);
+        var arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        resolve(new Blob([arr], { type: 'image/png' }));
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function downloadCard() {
+    return cardBlob().then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = cardFileName();
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      toast('챌린지 카드를 1080×1350 PNG로 저장했어요');
+    });
+  }
+
+  function saveCard() {
+    syncCardInputs();
+    renderChallengeCard()
+      .then(function () { return downloadCard(); })
+      .catch(function () { toast('카드 이미지를 저장하지 못했어요. 다시 시도해 주세요.'); });
+  }
+
+  function shareCard() {
+    if (!navigator.share) { saveCard(); return; }
+    var send = function (blob) {
+      var file;
+      try { file = new File([blob], cardFileName(), { type: 'image/png' }); }
+      catch (e) { downloadCard(); return; }
+      var payload = { files: [file], title: '내 숟가락 챌린지 Day ' + card.day };
+      if (navigator.canShare && !navigator.canShare(payload)) { downloadCard(); return; }
+      var p = navigator.share(payload);
+      if (p && p.catch) p.catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        downloadCard();
+      });
+    };
+    /* 이미 그려 둔 PNG가 있으면 클릭 그 자리에서 공유 시트를 연다 (iOS 제스처 유지) */
+    if (card.blob) { send(card.blob); return; }
+    syncCardInputs();
+    renderChallengeCard()
+      .then(function () { return cardBlob(); })
+      .then(send)
+      .catch(function () { downloadCard(); });
   }
 
   function showError(err, photo, opts) {
@@ -1909,6 +2418,18 @@
       case 'retake':
         switchView('analyze');
         break;
+      case 'make-card':
+        openCardModal();
+        break;
+      case 'card-close':
+        closeCardModal();
+        break;
+      case 'card-save':
+        saveCard();
+        break;
+      case 'card-share':
+        shareCard();
+        break;
       case 'err-retry':
         if (state.lastPhoto) analyze(state.lastPhoto, state.lastOpts || { sample: false, seed: 'retry' });
         break;
@@ -2108,6 +2629,28 @@
         input.value = '';
         if (f) analyzeFile(f);
       });
+    });
+
+    /* 인스타 챌린지 카드 — Day·코멘트 수정하면 카드를 다시 그림 */
+    var dayInput = $('#cardDay');
+    if (dayInput) dayInput.addEventListener('input', function () {
+      var n = parseInt(dayInput.value, 10);
+      card.day = clamp(isFinite(n) && n > 0 ? n : 1, 1, 999);
+      renderChallengeCard();
+    });
+    var memoInput = $('#cardMemo');
+    var memoTimer = null;
+    if (memoInput) memoInput.addEventListener('input', function () {
+      card.memo = String(memoInput.value || '').slice(0, 90);
+      clearTimeout(memoTimer);
+      memoTimer = setTimeout(renderChallengeCard, 90);
+    });
+    var cardModal = $('#cardModal');
+    if (cardModal) cardModal.addEventListener('click', function (ev) {
+      if (ev.target === cardModal) closeCardModal();
+    });
+    document.addEventListener('keydown', function (ev) {
+      if ((ev.key === 'Escape' || ev.key === 'Esc') && cardModal && !cardModal.hidden) closeCardModal();
     });
 
     switchView('analyze');

@@ -2,7 +2,7 @@
    - 앱 껍데기(./, ./index.html, ./manifest.webmanifest)를 미리 받아 둡니다.
    - 화면 이동은 네트워크 우선(온라인이면 항상 최신 index.html), 실패하면 캐시로 대신합니다.
    - 그 밖의 같은 출처 정적 파일은 캐시 우선으로 응답합니다. (OpenAI 등 외부 요청은 그대로 통과) */
-var CACHE = 'spoon-calorie-v2';
+var CACHE = 'spoon-calorie-v3';
 var ASSETS = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', function (event) {
