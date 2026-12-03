@@ -317,6 +317,22 @@
   .note-card .n-icon{ font-size:14px; line-height:1.4; }
   .note-card p{ margin:0; font-size:11.5px; line-height:1.6; color:var(--ink2); }
   .note-card b{ color:var(--ink); }
+  /* ---------- 목표 맞춤 코멘트 ---------- */
+  .coach-card{ border:1px solid #F6DEC9; background:linear-gradient(160deg,#FFFDFA,#FFF6EC); }
+  .coach-card[data-goal="loss"]{ border-color:#CDE7DA; background:linear-gradient(160deg,#FFFDFA,#F3FAF6); }
+  .coach-card[data-goal="gain"]{ border-color:#D6E2F2; background:linear-gradient(160deg,#FFFDFA,#F4F8FE); }
+  .coach-goal{ font-size:10px; font-weight:900; color:#fff; background:var(--accent); border-radius:999px; padding:3px 9px; letter-spacing:-.2px; white-space:nowrap; }
+  .coach-card[data-goal="loss"] .coach-goal{ background:#2E7D5B; }
+  .coach-card[data-goal="gain"] .coach-goal{ background:#3C6FB0; }
+  .coach-row{ display:flex; gap:8px; align-items:flex-start; margin-bottom:8px; }
+  .coach-row:last-of-type{ margin-bottom:0; }
+  .coach-ico{ font-size:13px; line-height:1.5; flex:0 0 auto; }
+  .coach-row p{ margin:0; min-width:0; font-size:12px; line-height:1.55; color:var(--ink2); font-weight:600; letter-spacing:-.15px; }
+  .coach-foot{ display:flex; align-items:center; justify-content:space-between; gap:8px;
+    margin-top:10px; padding-top:9px; border-top:1px dashed #F0DECB;
+    font-size:10.5px; color:var(--ink3); font-weight:600; line-height:1.4; }
+  .coach-foot span{ min-width:0; }
+  .coach-foot .link{ white-space:nowrap; }
   .result-cta{
     position:sticky; bottom:0; z-index:5; display:grid; grid-template-columns:1fr auto; gap:8px;
     padding:14px 0 calc(10px + env(safe-area-inset-bottom));
@@ -419,6 +435,26 @@
     font-size:11.5px; font-weight:800; color:var(--ink2); cursor:pointer;
   }
   .goal-chips button.on{ border-color:var(--accent); background:#FFF2E7; color:var(--accent-deep); }
+  /* ---------- 내 몸 기준 맞춤 계산 ---------- */
+  .chips.two{ grid-template-columns:1fr 1fr; }
+  .calc-fields{ display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:10px; }
+  .calc-field label{ display:block; font-size:10px; font-weight:800; color:var(--ink3); margin:0 0 5px 2px; letter-spacing:-.2px; }
+  .calc-field .input{ padding:10px 6px; font-size:13px; text-align:center; font-variant-numeric:tabular-nums; }
+  .calc-sublabel{ font-size:10.5px; font-weight:800; color:var(--ink3); margin:14px 0 7px 1px; letter-spacing:-.2px; }
+  .calc-stats{ display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:14px; }
+  .calc-stat{ background:#FBF6EF; border-radius:12px; padding:10px 11px; }
+  .calc-stat .cs-label{ font-size:9.5px; font-weight:800; color:var(--ink3); letter-spacing:-.1px; }
+  .calc-stat b{ display:block; font-size:15px; font-weight:900; letter-spacing:-.5px; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .calc-stat b i{ font-style:normal; }
+  .calc-stat b span{ font-size:9.5px; font-weight:800; color:var(--ink3); margin-left:2px; }
+  .calc-stat.rec{ grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background:linear-gradient(135deg,#FFF3E7,#FFE8D4); border:1.2px solid #F7D3B4; }
+  .calc-stat.rec .cs-label{ color:#B0602C; }
+  .calc-stat.rec b{ color:var(--accent-deep); font-size:19px; }
+  .calc-stat.rec b span{ color:#B0602C; }
+  .cr-tag{ font-size:9.5px; font-weight:900; color:#fff; background:var(--accent); border-radius:999px; padding:4px 8px; white-space:nowrap; letter-spacing:-.1px; }
+  .calc-note{ font-size:10.5px; line-height:1.55; color:var(--ink3); font-weight:600; margin:10px 1px 0; }
+  .calc-note.warn{ color:#C25319; }
   .divider{ height:1px; background:#F5EDE2; margin:14px 0; }
   .about{ font-size:11px; line-height:1.7; color:var(--ink3); }
   .about b{ color:var(--ink2); }
@@ -586,20 +622,78 @@
     heaping: { id: 'heaping', name: '수북함',  mult: 1.30 }
   };
 
-  /* 데모 모드 음식 사전 (100g 기준 / base = 중형 그릇·보통 양의 무게 g / appEst = 일반 앱 1인분 추정) */
+  /* 데모 모드 음식 사전 (100g 기준 / base = 중형 그릇·보통 양의 무게 g / appEst = 일반 앱 1인분 추정)
+     tips = 목표(감량 loss / 유지 maintain / 증량 gain)별 양 조절 코멘트 */
   var FOODS = [
-    { id: 'hobak',    name: '호박죽',        emoji: '🥣', kcal100: 85,  c: 17.5, p: 2.0,  f: 0.6,  base: 240, appEst: 260 },
-    { id: 'rice',     name: '흰쌀밥',        emoji: '🍚', kcal100: 130, c: 28.5, p: 2.4,  f: 0.3,  base: 210, appEst: 310 },
-    { id: 'kimchi',   name: '김치볶음밥',    emoji: '🍳', kcal100: 158, c: 24.0, p: 4.8,  f: 4.6,  base: 250, appEst: 430 },
-    { id: 'doenjang', name: '된장찌개',      emoji: '🍲', kcal100: 42,  c: 3.4,  p: 3.6,  f: 1.6,  base: 300, appEst: 180 },
-    { id: 'bibimbap', name: '비빔밥',        emoji: '🥗', kcal100: 132, c: 20.5, p: 5.2,  f: 3.1,  base: 400, appEst: 560 },
-    { id: 'jeyuk',    name: '제육볶음',      emoji: '🥘', kcal100: 186, c: 7.5,  p: 16.5, f: 10.2, base: 150, appEst: 480 },
-    { id: 'ramen',    name: '라면',          emoji: '🍜', kcal100: 96,  c: 11.5, p: 3.4,  f: 4.1,  base: 550, appEst: 500 },
-    { id: 'japchae',  name: '잡채',          emoji: '🍝', kcal100: 152, c: 21.0, p: 3.4,  f: 5.6,  base: 180, appEst: 350 },
-    { id: 'salad',    name: '닭가슴살 샐러드', emoji: '🥬', kcal100: 92,  c: 5.5,  p: 10.5, f: 3.2,  base: 200, appEst: 250 },
-    { id: 'egg',      name: '계란말이',      emoji: '🍥', kcal100: 148, c: 2.2,  p: 10.6, f: 10.4, base: 120, appEst: 240 },
-    { id: 'tteok',    name: '떡볶이',        emoji: '🌶️', kcal100: 156, c: 30.0, p: 4.0,  f: 2.6,  base: 300, appEst: 480 },
-    { id: 'bulgogi',  name: '불고기',        emoji: '🥩', kcal100: 178, c: 6.5,  p: 17.8, f: 9.2,  base: 160, appEst: 400 }
+    { id: 'hobak', name: '호박죽', emoji: '🥣', kcal100: 85, c: 17.5, p: 2.0, f: 0.6, base: 240, appEst: 260,
+      tips: { loss: '호박죽은 탄수화물 위주예요. 그릇의 2/3만 덜어 드시고, 삶은 달걀·두부 같은 단백질 반찬을 곁들이세요.',
+              maintain: '호박죽 한 그릇은 부담이 적어요. 단백질 반찬 하나와 채소를 더하면 균형이 맞아요.',
+              gain: '호박죽만으로는 단백질이 부족해요. 삶은 달걀 1~2개나 견과류 한 줌을 더해 드세요.' } },
+    { id: 'rice', name: '흰쌀밥', emoji: '🍚', kcal100: 130, c: 28.5, p: 2.4, f: 0.3, base: 210, appEst: 310,
+      tips: { loss: '밥은 2/3 공기로 덜고, 국물 반찬보다 나물·구이 반찬 위주로 고르세요.',
+              maintain: '한 공기 그대로 두고, 국물은 건더기 위주로 드시면 나트륨이 줄어요.',
+              gain: '밥을 한 공기 반으로 늘리고, 계란프라이나 두부조림 같은 단백질 반찬을 더하세요.' } },
+    { id: 'kimchi', name: '김치볶음밥', emoji: '🍳', kcal100: 158, c: 24.0, p: 4.8, f: 4.6, base: 250, appEst: 430,
+      tips: { loss: '볶음밥은 기름과 밥이 함께 들어 열량이 높아요. 절반만 덜고, 계란프라이 대신 삶은 달걀을 곁들이세요.',
+              maintain: '한 그릇이면 충분해요. 다음 끼니는 국물 없이 가볍게 드세요.',
+              gain: '밥 양은 그대로 두고 닭가슴살이나 두부를 더해 단백질을 채우세요.' } },
+    { id: 'doenjang', name: '된장찌개', emoji: '🍲', kcal100: 42, c: 3.4, p: 3.6, f: 1.6, base: 300, appEst: 180,
+      tips: { loss: '국물은 건더기 위주로 건져 드시고 두부·버섯은 남기지 마세요. 밥은 반 공기면 충분해요.',
+              maintain: '국물은 반만 드시고 두부·버섯은 다 챙기면 짠맛과 열량이 모두 잡혀요.',
+              gain: '된장찌개에 두부와 계란을 더 넣고, 밥은 한 공기 반으로 늘려 드세요.' } },
+    { id: 'bibimbap', name: '비빔밥', emoji: '🥗', kcal100: 132, c: 20.5, p: 5.2, f: 3.1, base: 400, appEst: 560,
+      tips: { loss: '고추장과 참기름은 절반만 넣고 밥은 2/3로 덜어 드세요. 나물은 남기지 마세요.',
+              maintain: '고추장은 2/3만 넣어도 맛이 충분해요. 나물과 계란으로 균형을 맞추세요.',
+              gain: '밥을 한 공기 반으로, 계란프라이와 고기 고명을 추가해 단백질을 늘리세요.' } },
+    { id: 'jeyuk', name: '제육볶음', emoji: '🥘', kcal100: 186, c: 7.5, p: 16.5, f: 10.2, base: 150, appEst: 480,
+      tips: { loss: '제육은 양념과 기름이 많아요. 고기는 2/3만 덜고 밥은 반 공기로 줄여 상추쌈에 싸 드세요.',
+              maintain: '고기 100g 정도에 밥 반 공기, 채소 쌈을 곁들이면 딱 맞아요.',
+              gain: '제육을 한 접시 더하고 밥 한 공기 반, 계란까지 더하면 근력 운동 후에 좋아요.' } },
+    { id: 'ramen', name: '라면', emoji: '🍜', kcal100: 96, c: 11.5, p: 3.4, f: 4.1, base: 550, appEst: 500,
+      tips: { loss: '라면은 면과 국물 모두 열량이 높아요. 면은 2/3만, 국물은 반만 드시고 계란·파를 더하세요.',
+              maintain: '국물은 반만 드시고 계란과 채소를 넣어 한 끼로 완성하세요.',
+              gain: '면은 그대로 두고 계란 2개, 두부나 치즈를 더해 단백질과 열량을 채우세요.' } },
+    { id: 'japchae', name: '잡채', emoji: '🍝', kcal100: 152, c: 21.0, p: 3.4, f: 5.6, base: 180, appEst: 350,
+      tips: { loss: '잡채는 당면과 기름이 많아요. 반 접시로 덜고 단백질 반찬을 곁들이세요.',
+              maintain: '한 접시를 반찬으로 드시고 밥은 반 공기로 맞추면 좋아요.',
+              gain: '잡채에 고기와 달걀을 더하고, 밥 한 공기를 함께 드세요.' } },
+    { id: 'salad', name: '닭가슴살 샐러드', emoji: '🥬', kcal100: 92, c: 5.5, p: 10.5, f: 3.2, base: 200, appEst: 250,
+      tips: { loss: '드레싱은 따로 찍어 먹고 닭가슴살은 다 챙기세요. 소스만 줄여도 열량이 확 줄어요.',
+              maintain: '닭가슴살과 채소 비율이 좋아요. 드레싱만 적당히 곁들이세요.',
+              gain: '닭가슴살을 한 조각 더하고 삶은 달걀이나 고구마를 추가해 열량을 채우세요.' } },
+    { id: 'egg', name: '계란말이', emoji: '🍥', kcal100: 148, c: 2.2, p: 10.6, f: 10.4, base: 120, appEst: 240,
+      tips: { loss: '계란말이는 기름에 부쳐 열량이 높아요. 2/3만 드시고 채소 반찬을 곁들이세요.',
+              maintain: '한 접시면 단백질 반찬으로 충분해요. 나물과 함께 드세요.',
+              gain: '계란말이에 치즈나 참치를 더 넣고 밥 반 공기를 곁들이세요.' } },
+    { id: 'tteok', name: '떡볶이', emoji: '🌶️', kcal100: 156, c: 30.0, p: 4.0, f: 2.6, base: 300, appEst: 480,
+      tips: { loss: '떡은 탄수화물 덩어리예요. 떡은 2/3만 드시고 어묵과 삶은 달걀로 단백질을 채우세요.',
+              maintain: '한 접시를 반찬처럼 나눠 드시고, 다음 끼니는 단백질 위주로 드세요.',
+              gain: '떡볶이에 삶은 달걀·어묵·치즈를 더하고 주먹밥을 곁들이세요.' } },
+    { id: 'bulgogi', name: '불고기', emoji: '🥩', kcal100: 178, c: 6.5, p: 17.8, f: 9.2, base: 160, appEst: 400,
+      tips: { loss: '불고기는 양념의 당과 기름이 많아요. 고기는 2/3, 밥은 반 공기로 줄이고 쌈채소에 싸 드세요.',
+              maintain: '고기 한 접시에 밥 반 공기, 쌈채소를 곁들이면 균형이 좋아요.',
+              gain: '불고기를 한 접시 더하고 밥 한 공기 반, 계란을 곁들이면 근력 보충에 좋아요.' } }
+  ];
+
+  /* 목표(설정 탭의 감량/유지/증량)별 라벨과, 사전에 없는 음식(AI 분석 등)에 쓰는 기본 코멘트 */
+  var GOAL_LABEL = { loss: '감량', maintain: '유지', gain: '증량' };
+  var COACH_GENERIC = {
+    loss: '국물·소스·튀김처럼 열량이 숨은 부분부터 덜어내고, 밥은 2/3 공기로 맞춰 보세요. 단백질 반찬을 곁들이면 덜 먹어도 든든해요.',
+    maintain: '지금 양에서 크게 바꾸지 않아도 괜찮아요. 국물은 건더기 위주로, 채소 반찬을 한 가지 더하면 균형이 맞아요.',
+    gain: '지금 양에 단백질 반찬(달걀·두부·고기)과 밥 반 공기를 더하면 근육에 필요한 열량과 재료가 채워져요.'
+  };
+
+  /* 설정 탭 맞춤 계산기의 활동량·목표 선택지 */
+  var ACTIVITIES = [
+    { v: 1.2,   label: '좌식 · 거의 안 움직임 (×1.2)' },
+    { v: 1.375, label: '가벼운 활동 · 주 1~3회 (×1.375)' },
+    { v: 1.55,  label: '보통 활동 · 주 3~5회 (×1.55)' },
+    { v: 1.725, label: '활발한 운동 · 주 6~7회 (×1.725)' }
+  ];
+  var GOAL_ADJUSTS = [
+    { v: -400, name: '감량', note: '−400kcal' },
+    { v: 0,    name: '유지', note: '±0' },
+    { v: 300,  name: '증량', note: '+300kcal' }
   ];
 
   var AI_SYSTEM_PROMPT = [
@@ -607,6 +701,7 @@
     '사진에 함께 찍힌 기준 물체(숟가락·젓가락·카드)의 실제 크기를 자로 삼아 그릇 지름과 음식이 담긴 높이를 추정한다.',
     '그릇 크기와 담긴 양으로 그램 수를 계산하고, 한국 식품영양성분 DB에 가까운 값으로 칼로리와 탄수화물·단백질·지방을 낸다.',
     '사진만으로 알 수 없는 부분은 보수적으로 추정하고 confidence를 낮춘다.',
+    '사용자의 목표(감량·유지·증량)에 맞춰, 사진 속 실제 음식 구성에서 무엇을 얼마나 덜거나 더하면 좋을지 구체적인 양으로 조언한다.',
     '반드시 유효한 JSON 객체 하나만 출력한다. 설명 문장이나 코드블록은 붙이지 않는다.'
   ].join(' ');
 
@@ -689,9 +784,14 @@
     model: 'gpt-4o-mini',
     useAI: false,
     ref: 'spoon',
+    body: defaultBody(),
     lastPhoto: '',
     lastOpts: null
   };
+
+  function defaultBody() {
+    return { sex: '', age: '', height: '', weight: '', activity: 1.375, adjust: 0 };
+  }
 
   var analysis = null;
   var currentView = 'analyze';
@@ -715,6 +815,18 @@
       if (s && (s.model === 'gpt-4o' || s.model === 'gpt-4o-mini')) state.model = s.model;
       if (s && typeof s.useAI === 'boolean') state.useAI = s.useAI;
       if (s && REFS[s.ref]) state.ref = s.ref;
+      if (s && s.body && typeof s.body === 'object') {
+        var bd = s.body;
+        if (bd.sex === 'm' || bd.sex === 'f') state.body.sex = bd.sex;
+        ['age', 'height', 'weight'].forEach(function (k) {
+          var n = Number(bd[k]);
+          if (bd[k] !== '' && bd[k] != null && isFinite(n) && n > 0 && n < 400) state.body[k] = n;
+        });
+        var act = Number(bd.activity);
+        if ([1.2, 1.375, 1.55, 1.725].indexOf(act) >= 0) state.body.activity = act;
+        var ad = Number(bd.adjust);
+        if (ad === -400 || ad === 0 || ad === 300) state.body.adjust = ad;
+      }
     } catch (e) {
       try { console.warn('저장된 데이터를 읽지 못했어요.', e); } catch (e2) {}
     }
@@ -723,7 +835,7 @@
   function saveState() {
     var payload = {
       goal: state.goal, entries: state.entries, apiKey: state.apiKey,
-      model: state.model, useAI: state.useAI, ref: state.ref, savedAt: Date.now()
+      model: state.model, useAI: state.useAI, ref: state.ref, body: state.body, savedAt: Date.now()
     };
     if (storage.set(STORAGE_KEY, JSON.stringify(payload))) return true;
     /* 용량 초과 시 오래된 기록의 썸네일부터 포기하고 재시도 */
@@ -938,6 +1050,7 @@
     return {
       name: food.name,
       emoji: food.emoji,
+      foodId: food.id,
       kcal100: food.kcal100,
       carbs100: food.c,
       protein100: food.p,
@@ -973,10 +1086,12 @@
      ============================================================ */
   function analyzeWithAI(photo) {
     var ref = REFS[state.ref] || REFS.spoon;
+    var goalKey = currentGoalKey();
     var schema = {
       food_name: '', emoji: '', reference_found: true, bowl_size: 'small',
       bowl_diameter_cm: 0, fill_level: 'normal', portion_g: 0, kcal: 0,
-      carbs_g: 0, protein_g: 0, fat_g: 0, confidence: 0, app_estimate_kcal: 0, note: ''
+      carbs_g: 0, protein_g: 0, fat_g: 0, confidence: 0, app_estimate_kcal: 0, note: '',
+      coach_tip: ''
     };
     var promptText = [
       '첨부한 음식 사진을 분석해서 아래 JSON 스키마로만 답해줘.',
@@ -985,6 +1100,9 @@
       'portion_g는 그릇에 담겨 실제로 먹을 양(g), kcal·탄단지는 한국 식품영양성분 기준으로 계산해.',
       'app_estimate_kcal은 흔한 식단 앱이 "1인분"으로 기록할 때의 칼로리야.',
       'bowl_size는 small|medium|large, fill_level은 half|normal|heaping 중 하나.',
+      '사용자의 목표는 ' + GOAL_LABEL[goalKey] + ', 하루 목표 칼로리는 약 ' + won(state.goal) + 'kcal야.',
+      'coach_tip에는 이 목표에 맞춰 사진 속 실제 음식 구성에서 어떤 음식·소스·국물을 얼마나 덜거나 더하면 좋을지 한국어 1~2문장으로 구체적으로 써.',
+      'coach_tip은 "밥 1/3 덜기", "소스는 절반만", "삶은 달걀 1개 더"처럼 양과 행동이 보이게 써.',
       'note는 한국어 한 문장으로, 어떤 근거로 이 양을 잡았는지.',
       'JSON 스키마:',
       JSON.stringify(schema)
@@ -993,7 +1111,7 @@
     var body = {
       model: state.model || 'gpt-4o-mini',
       temperature: 0.2,
-      max_tokens: 600,
+      max_tokens: 700,
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: AI_SYSTEM_PROMPT },
@@ -1097,6 +1215,8 @@
       source: 'ai',
       confidence: clamp(firstNum(j.confidence, 0) ? j.confidence : 0.7, 0.05, 1),
       note: String(j.note || '').slice(0, 170) || (ref.short + '(' + ref.dim + ')를 기준으로 그릇 크기와 담긴 양을 추정했어요.'),
+      coachTip: String(j.coach_tip || j.coachTip || '').slice(0, 240).trim(),
+      coachGoal: currentGoalKey(),
       photo: photo,
       appEst: Math.round(appEst)
     };
@@ -1191,6 +1311,13 @@
             '<div class="kcal-value"><span id="resKcal">—</span><em>kcal</em></div>' +
           '</div>' +
           '<div class="delta" id="resDelta">—</div>' +
+        '</div>' +
+
+        '<div class="card coach-card" id="coachCard" data-goal="maintain">' +
+          '<div class="card-title">목표 맞춤 코멘트 <span class="coach-goal" id="coachGoal">유지</span></div>' +
+          '<div class="coach-row"><span class="coach-ico" aria-hidden="true">🍽️</span><p id="coachTip"></p></div>' +
+          '<div class="coach-row"><span class="coach-ico" aria-hidden="true">⚖️</span><p id="coachAmount"></p></div>' +
+          '<div class="coach-foot" id="coachFoot"></div>' +
         '</div>' +
 
         '<div class="card">' +
@@ -1331,6 +1458,66 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
+
+    updateCoach(p);
+  }
+
+  /* ============================================================
+     목표 맞춤 코멘트 (감량 / 유지 / 증량)
+     ============================================================ */
+  function currentGoalKey() {
+    return state.body.adjust === -400 ? 'loss' : (state.body.adjust === 300 ? 'gain' : 'maintain');
+  }
+
+  function foodTip(a, gk) {
+    if (!a) return COACH_GENERIC[gk];
+    if (a.source === 'ai') {
+      if (a.coachTip && a.coachGoal === gk) return a.coachTip;
+      return COACH_GENERIC[gk];
+    }
+    for (var i = 0; i < FOODS.length; i++) {
+      if (FOODS[i].id === a.foodId && FOODS[i].tips) return FOODS[i].tips[gk] || COACH_GENERIC[gk];
+    }
+    return COACH_GENERIC[gk];
+  }
+
+  function coachAmountText(p, gk) {
+    var perMeal = Math.max(200, Math.round(state.goal / 3 / 10) * 10);
+    var k = p.kcal;
+    var diff = k - perMeal;
+    var head = '지금 양 ' + won(k) + 'kcal는 한 끼 권장(' + won(perMeal) + 'kcal)';
+    if (gk === 'loss') {
+      if (diff > 60) return head + '보다 ' + won(diff) + 'kcal 많아요. 4분의 1쯤 덜어내면 목표 폭에 들어와요.';
+      return head + ' 안이에요. 이 정도면 충분하니 단백질 반찬만 곁들이세요.';
+    }
+    if (gk === 'gain') {
+      if (diff < -80) return head + '보다 ' + won(-diff) + 'kcal 적어요. 밥 반 공기나 단백질 반찬을 더 채우세요.';
+      return head + '에 맞아요. 여기에 단백질 반찬 하나만 보태면 좋아요.';
+    }
+    if (diff > 120) return head + '보다 ' + won(diff) + 'kcal 많아요. 다음 끼니를 가볍게 맞춰 균형을 잡으세요.';
+    if (diff < -120) return head + '보다 ' + won(-diff) + 'kcal 적어요. 조금 더 드셔도 괜찮아요.';
+    return head + ' 범위예요. 지금 양 그대로 균형이 맞아요.';
+  }
+
+  function updateCoach(p) {
+    var card = $('#coachCard');
+    if (!card || !analysis) return;
+    var gk = currentGoalKey();
+    card.setAttribute('data-goal', gk);
+    setText('#coachGoal', GOAL_LABEL[gk]);
+    setText('#coachTip', foodTip(analysis, gk));
+    setText('#coachAmount', coachAmountText(p, gk));
+
+    var foot = $('#coachFoot');
+    if (!foot) return;
+    var stale = analysis.source === 'ai' && !!analysis.coachTip && analysis.coachGoal && analysis.coachGoal !== gk;
+    if (stale) {
+      foot.innerHTML = '<span>분석할 때는 ‘' + GOAL_LABEL[analysis.coachGoal] + '’ 기준이었어요</span>' +
+        '<button class="link" type="button" data-act="coach-reanalyze">새 목표로 다시 분석</button>';
+    } else {
+      foot.innerHTML = '<span>설정에서 목표를 바꾸면 코멘트도 함께 바뀌어요</span>' +
+        '<button class="link" type="button" data-act="go-settings">목표 바꾸기</button>';
+    }
   }
 
   function setCorrection(kind, value) {
@@ -1498,6 +1685,8 @@
     $('#viewSettings').innerHTML = '' +
       '<div class="page-head"><h2>설정</h2><span>v0.1 프로토타입</span></div>' +
 
+      calcCardHtml() +
+
       '<div class="card set-block">' +
         '<div class="card-title">오늘의 목표</div>' +
         '<div class="set-row" style="border:0;padding:0">' +
@@ -1563,6 +1752,100 @@
           '<b>한계</b> · 사진 한 장으로 그릇 깊이와 음식 높이를 정확히 알 수는 없어서, 양 보정 버튼으로 한 번 맞춰 주는 방식이에요. 계산값은 참고용이며 의료·영양 처방이 아닙니다.' +
         '</div>' +
       '</div>';
+
+    updateCalc();
+  }
+
+  /* ---------- 내 몸 기준 맞춤 계산 (Mifflin-St Jeor) ---------- */
+  function calcCardHtml() {
+    var b = state.body;
+    return '' +
+      '<div class="card set-block" id="calcCard">' +
+        '<div class="card-title">내 몸 기준 맞춤 계산 <span class="card-sub">Mifflin-St Jeor</span></div>' +
+        '<div class="chips two">' +
+          '<button type="button" class="chip' + (b.sex === 'm' ? ' on' : '') + '" data-act="calc-sex" data-sex="m" aria-pressed="' + (b.sex === 'm') + '">남성</button>' +
+          '<button type="button" class="chip' + (b.sex === 'f' ? ' on' : '') + '" data-act="calc-sex" data-sex="f" aria-pressed="' + (b.sex === 'f') + '">여성</button>' +
+        '</div>' +
+        '<div class="calc-fields">' +
+          '<div class="calc-field"><label for="calcAge">나이 (세)</label>' +
+            '<input class="input" id="calcAge" type="number" inputmode="numeric" min="10" max="110" step="1" placeholder="32" value="' + (b.age === '' ? '' : b.age) + '" data-body="age"></div>' +
+          '<div class="calc-field"><label for="calcHeight">키 (cm)</label>' +
+            '<input class="input" id="calcHeight" type="number" inputmode="numeric" min="100" max="250" step="1" placeholder="170" value="' + (b.height === '' ? '' : b.height) + '" data-body="height"></div>' +
+          '<div class="calc-field"><label for="calcWeight">몸무게 (kg)</label>' +
+            '<input class="input" id="calcWeight" type="number" inputmode="decimal" min="25" max="300" step="0.1" placeholder="65" value="' + (b.weight === '' ? '' : b.weight) + '" data-body="weight"></div>' +
+        '</div>' +
+        '<div class="calc-sublabel">활동량</div>' +
+        '<select class="input" id="calcActivity" data-body="activity" aria-label="활동량">' +
+          ACTIVITIES.map(function (a) {
+            return '<option value="' + a.v + '"' + (Number(b.activity) === a.v ? ' selected' : '') + '>' + esc(a.label) + '</option>';
+          }).join('') +
+        '</select>' +
+        '<div class="calc-sublabel">목표</div>' +
+        '<div class="chips">' +
+          GOAL_ADJUSTS.map(function (g) {
+            return '<button type="button" class="chip' + (Number(b.adjust) === g.v ? ' on' : '') + '" data-act="calc-goal" data-adjust="' + g.v + '" aria-pressed="' + (Number(b.adjust) === g.v) + '">' +
+              esc(g.name) + '<small>' + esc(g.note) + '</small></button>';
+          }).join('') +
+        '</div>' +
+        '<div class="calc-stats">' +
+          '<div class="calc-stat"><div class="cs-label">기초대사량 BMR</div><b><i id="calcBmr">—</i><span>kcal</span></b></div>' +
+          '<div class="calc-stat"><div class="cs-label">하루 소모량 TDEE</div><b><i id="calcTdee">—</i><span>kcal</span></b></div>' +
+          '<div class="calc-stat rec"><div><div class="cs-label">추천 목표 칼로리</div><b><i id="calcRec">—</i><span>kcal</span></b></div>' +
+            '<span class="cr-tag" id="calcRecTag" hidden>목표에 적용됨</span></div>' +
+        '</div>' +
+        '<button class="btn primary block" id="calcApply" type="button" data-act="calc-apply" style="margin-top:10px">추천 목표 적용하기</button>' +
+        '<p class="calc-note" id="calcNote"></p>' +
+      '</div>';
+  }
+
+  function bodyCalc() {
+    var b = state.body;
+    var age = Number(b.age), height = Number(b.height), weight = Number(b.weight), act = Number(b.activity);
+    if (!b.sex || b.age === '' || b.height === '' || b.weight === '' || !(act > 0)) {
+      return { need: '성별·나이·키·몸무게·활동량을 넣으면 바로 계산돼요.' };
+    }
+    if (!(age >= 10 && age <= 110) || !(height >= 100 && height <= 250) || !(weight >= 25 && weight <= 300)) {
+      return { need: '나이 10~110세, 키 100~250cm, 몸무게 25~300kg 범위로 넣어 주세요.' };
+    }
+    var bmr = 10 * weight + 6.25 * height - 5 * age + (b.sex === 'm' ? 5 : -161);
+    var tdee = Math.round(bmr * act);
+    var rec = Math.max(1200, Math.round((tdee + (Number(b.adjust) || 0)) / 10) * 10);
+    return { bmr: Math.round(bmr), tdee: tdee, rec: rec };
+  }
+
+  function updateCalc() {
+    var bmrEl = $('#calcBmr');
+    if (!bmrEl) return;
+    var c = bodyCalc();
+    var ok = !!(c && c.rec);
+    setText('#calcBmr', ok ? won(c.bmr) : '—');
+    setText('#calcTdee', ok ? won(c.tdee) : '—');
+    setText('#calcRec', ok ? won(c.rec) : '—');
+    var apply = $('#calcApply');
+    if (apply) apply.disabled = !ok;
+    var tag = $('#calcRecTag');
+    if (tag) tag.hidden = !(ok && state.goal === clamp(c.rec, 800, 5000));
+    var note = $('#calcNote');
+    if (note) {
+      note.className = 'calc-note' + (ok ? '' : ' warn');
+      note.textContent = ok
+        ? '활동량을 반영한 하루 소모량에 목표 보정(−400·0·+300kcal)을 더해 10kcal 단위로 반올림하고, 최소 1,200kcal로 맞춰요. 참고용 계산이에요.'
+        : (c.need || '');
+    }
+  }
+
+  function syncCalcChips() {
+    var b = state.body;
+    $$('#viewSettings [data-act="calc-sex"]').forEach(function (el) {
+      var on = el.getAttribute('data-sex') === b.sex;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-pressed', String(on));
+    });
+    $$('#viewSettings [data-act="calc-goal"]').forEach(function (el) {
+      var on = Number(el.getAttribute('data-adjust')) === Number(b.adjust);
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-pressed', String(on));
+    });
   }
 
   function setGoal(v) {
@@ -1659,6 +1942,30 @@
       case 'clear-all':
         clearAll();
         break;
+      case 'calc-sex':
+        state.body.sex = el.getAttribute('data-sex') === 'f' ? 'f' : 'm';
+        saveState();
+        syncCalcChips();
+        updateCalc();
+        break;
+      case 'calc-goal':
+        state.body.adjust = Number(el.getAttribute('data-adjust')) || 0;
+        saveState();
+        syncCalcChips();
+        updateCalc();
+        break;
+      case 'calc-apply': {
+        var cc = bodyCalc();
+        if (!cc || !cc.rec) { toast('성별·나이·키·몸무게를 먼저 넣어 주세요.'); break; }
+        state.goal = clamp(cc.rec, 800, 5000);
+        saveState();
+        renderSettings();
+        toast('추천 목표 ' + won(state.goal) + 'kcal를 오늘 목표로 적용했어요');
+        break;
+      }
+      case 'coach-reanalyze':
+        if (state.lastPhoto) analyze(state.lastPhoto, state.lastOpts || { sample: false, seed: 'coach' });
+        break;
       default:
         break;
     }
@@ -1697,6 +2004,7 @@
     state.apiKey = '';
     state.useAI = false;
     state.goal = DEFAULT_GOAL;
+    state.body = defaultBody();
     storage.remove(STORAGE_KEY);
     renderSettings();
     toast('모두 지웠어요. 처음 상태로 돌아왔습니다.');
@@ -1740,6 +2048,25 @@
 
   document.addEventListener('change', function (ev) {
     if (ev.target && ev.target.id === 'goalInput') setGoal(ev.target.value);
+  });
+
+  /* 맞춤 계산 입력값 — 입력할 때마다 저장하고 결과만 다시 계산(화면 재생성 없이 포커스 유지) */
+  document.addEventListener('input', function (ev) {
+    var el = ev.target;
+    var key = el && el.getAttribute ? el.getAttribute('data-body') : null;
+    if (!key || key === 'activity') return;
+    var raw = String(el.value == null ? '' : el.value).trim();
+    var n = Number(raw);
+    state.body[key] = (raw === '' || !isFinite(n)) ? '' : n;
+    saveState();
+    updateCalc();
+  });
+
+  document.addEventListener('change', function (ev) {
+    var el = ev.target;
+    if (!el || !el.getAttribute || el.getAttribute('data-body') !== 'activity') return;
+    var act = Number(el.value);
+    if (act > 0) { state.body.activity = act; saveState(); updateCalc(); }
   });
 
   function init() {
