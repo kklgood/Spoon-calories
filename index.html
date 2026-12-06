@@ -2433,9 +2433,9 @@
             ' <a class="link" href="' + esc(pv.helpUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(pv.helpLabel) + '</a></div>' +
           '<div class="set-desc" style="margin-top:7px">' + esc(pv.privacy) + '</div>' +
         '</div>' +
-        '<div class="set-row">' +
-          '<div class="set-label">모델</div>' +
-          '<select class="input" id="modelSelect" data-change="model" style="width:auto;max-width:100%;padding:9px 32px 9px 10px">' +
+        '<div class="set-row" style="display:block">' +
+          '<div class="set-label" style="margin-bottom:7px">모델</div>' +
+          '<select class="input" id="modelSelect" data-change="model" style="width:100%;max-width:100%;min-width:0;padding:9px 32px 9px 10px">' +
             modelOptionsHtml(pv) +
           '</select>' +
         '</div>' +
