@@ -19,7 +19,7 @@
 | 로컬 서버 | `cd apps/spoon-calorie && python3 -m http.server 8000` → `http://localhost:8000` |
 | 배포 | 이 폴더의 파일 5개(`index.html`, `manifest.webmanifest`, `sw.js`, 아이콘 3개)를 통째로 Netlify Drop·Vercel·Cloudflare Pages·GitHub Pages에 올리면 끝 |
 
-> **AI 분석이나 홈 화면 앱으로 쓰려면 `file://`로 열지 말고 로컬 서버나 배포된 주소로 열어 주세요.** `file://`에서는 브라우저가 요청을 `Origin: null`로 보내 OpenAI가 CORS로 막고, 서비스 워커도 등록되지 않습니다(앱 자체는 그대로 동작).
+> **AI 분석이나 홈 화면 앱으로 쓰려면 `file://`로 열지 말고 로컬 서버나 배포된 주소로 열어 주세요.** `file://`에서는 브라우저가 요청을 `Origin: null`로 보내 Gemini·OpenAI가 CORS로 막고, 서비스 워커도 등록되지 않습니다(앱 자체는 그대로 동작).
 
 ### 1-1. 아이폰 홈 화면에 추가하기
 
@@ -63,7 +63,7 @@
 ### 설정
 - 하루 목표 칼로리(기본 2,000kcal) — 직접 입력 또는 1,600/1,800/2,000/2,500 빠른 선택.
 - **내 몸 기준 맞춤 계산** — 성별·나이(만 나이)·키·몸무게·활동량(×1.2 / ×1.375 / ×1.55 / ×1.725)·목표(감량 −400 / 유지 0 / 증량 +300kcal)를 넣으면 **기초대사량(BMR)·하루 소모량(TDEE)·추천 목표 칼로리**를 실시간으로 계산합니다. **추천 목표 적용하기**를 누르면 하루 목표에 바로 반영되고, 입력값은 `localStorage`에 저장되어 다시 열어도 그대로예요.
-- **AI 분석 연결**: OpenAI API 키 입력(이 브라우저 `localStorage`에만 저장), 모델 선택(`gpt-4o-mini` / `gpt-4o`), 켜기/끄기, **키 확인**(`/v1/models` 호출로 연결 테스트).
+- **AI 분석 연결**: 제공자 선택(**Google Gemini** 기본 / OpenAI), 제공자별 API 키 입력(이 브라우저 `localStorage`에만 저장), 모델 선택(Gemini `gemini-2.5-flash`·`gemini-2.0-flash`·`gemini-2.5-flash-lite`·`gemini-2.5-pro`·직접 입력 / OpenAI `gpt-4o-mini`·`gpt-4o`), 켜기/끄기, **키 확인**(연결 테스트).
 - 데이터 관리: 오늘 기록 지우기 / 모든 기록·키 초기화.
 
 ---
@@ -94,12 +94,27 @@ TDEE = round(BMR × 활동계수)          // 1.2 / 1.375 / 1.55 / 1.725
 
 ## 4. 실제 AI 분석 연결
 
-1. 설정 → **OpenAI API 키**에 `sk-...` 붙여넣기 → 저장 (자동으로 AI 모드 ON)
-2. 모델 선택 — `gpt-4o-mini`(빠르고 저렴, 기본) 또는 `gpt-4o`(정확)
-3. **키 확인**으로 연결 테스트 → 분석 화면에서 사진을 올리면 실제 Vision 분석
+기본 제공자는 **Google Gemini (무료 티어 가능)** 이고, 기존 **OpenAI**도 설정에서 골라 쓸 수 있습니다. 제공자마다 키와 모델을 따로 기억하므로 왔다갔다 해도 다시 넣지 않아도 됩니다.
 
-- 요청은 브라우저에서 `POST https://api.openai.com/v1/chat/completions`로 직접 나갑니다. 서버가 없어서 **키는 사용자 브라우저 밖으로 나가지 않습니다**(OpenAI 외).
-- 사진은 긴 변 1,200px JPEG로 줄여 `image_url`(detail: high)로 보내고, 응답은 `response_format: json_object`로 아래 스키마를 받습니다.
+### Google Gemini (기본)
+
+1. [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 API 키를 발급받습니다(`AIza...`).
+2. 설정 → **Gemini API 키**에 붙여넣기 → 저장 (자동으로 AI 모드 ON)
+3. 모델 선택 — `gemini-2.5-flash`(기본) · `gemini-2.0-flash` · `gemini-2.5-flash-lite` · `gemini-2.5-pro`, 또는 `모델명 직접 입력`
+4. **키 확인**으로 연결 테스트(`GET /v1beta/models`) → 분석 화면에서 사진을 올리면 실제 분석
+
+- 요청은 브라우저에서 `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key=...`로 직접 나갑니다. 서버가 없어서 **키는 사용자 브라우저 밖으로 나가지 않습니다**(Google 외).
+- 사진은 긴 변 1,200px JPEG를 base64로 바꿔 `inline_data`(`mime_type` + `data`)로 보내고, `generationConfig.responseMimeType: "application/json"`으로 아래 스키마를 받습니다.
+- `gemini-2.5-flash` 계열은 기본 '생각(thinking)'이 출력 토큰을 먼저 써서 JSON이 비는 일이 있어, `thinkingConfig.thinkingBudget = 0`으로 꺼 두었습니다.
+- 무료 티어는 모델별 하루/분당 요청 한도가 있습니다. 한도를 넘으면 429 오류 카드가 뜨고, 잠시 뒤나 다음 날 다시 시도하면 됩니다.
+
+### OpenAI (선택)
+
+1. 설정 → 제공자 **OpenAI** 선택 → **OpenAI API 키**에 `sk-...` 붙여넣기 → 저장
+2. 모델 선택 — `gpt-4o-mini`(빠르고 저렴) 또는 `gpt-4o`(정확)
+3. 요청은 `POST https://api.openai.com/v1/chat/completions`, `response_format: json_object`로 같은 스키마를 받습니다. 결제 수단 등록이 필요합니다.
+
+### 공통
 
 ```json
 {
@@ -114,9 +129,8 @@ TDEE = round(BMR × 활동계수)          // 1.2 / 1.375 / 1.55 / 1.725
 ```
 
 - 목표 맞춤 코멘트를 위해 요청마다 설정의 목표(감량/유지/증량)와 하루 목표 칼로리를 프롬프트에 넣고, 응답의 `coach_tip`을 결과 화면에 표시합니다. 목표를 바꾼 뒤에는 '새 목표로 다시 분석'으로 그 목표 기준 코멘트를 받을 수 있어요.
-
 - 키가 없거나 실패하면 **데모 시뮬레이션 모드**로 동작하고, 실패 시에는 원인(401/404/429/CORS)을 카드로 보여 준 뒤 "데모로 보기 / 다시 시도"를 제공합니다.
-- 비용은 사진 한 장에 대략 수 원~십수 원 수준(모델·해상도에 따라).
+- 비용은 Gemini 무료 티어 안에서는 0원, OpenAI는 사진 한 장에 대략 수 원~십수 원 수준(모델·해상도에 따라).
 
 ### 배포 후 CORS가 막힐 때 (프록시 예시)
 
@@ -156,7 +170,7 @@ export default {
 | 파일 | 역할 |
 | --- | --- |
 | `manifest.webmanifest` | 이름(`숟가락 칼로리` / `숟가락칼로리`), `display: standalone`, `theme_color`·`background_color` `#FBF3E7`, 상대경로(`./`) 아이콘 3종 |
-| `sw.js` | 오프라인 캐시 서비스 워커. 설치 시 `./`, `./index.html`, `./manifest.webmanifest`를 미리 받고(`spoon-calorie-v3`), 화면 이동은 네트워크 우선·실패하면 캐시로 대신한다 |
+| `sw.js` | 오프라인 캐시 서비스 워커. 설치 시 `./`, `./index.html`, `./manifest.webmanifest`를 미리 받고(`spoon-calorie-v4`), 화면 이동은 네트워크 우선·실패하면 캐시로 대신한다 |
 | `icon-192.png` / `icon-512.png` | 안드로이드·데스크톱·설치 배너용 아이콘 |
 | `apple-touch-icon.png` (180×180) | iOS 홈 화면 아이콘 |
 | `make-icons.py` | 위 아이콘 3종을 다시 만드는 스크립트(Pillow). `icon-preview.png`도 같이 생성 |
