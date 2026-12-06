@@ -63,7 +63,7 @@
 ### 설정
 - 하루 목표 칼로리(기본 2,000kcal) — 직접 입력 또는 1,600/1,800/2,000/2,500 빠른 선택.
 - **내 몸 기준 맞춤 계산** — 성별·나이(만 나이)·키·몸무게·활동량(×1.2 / ×1.375 / ×1.55 / ×1.725)·목표(감량 −400 / 유지 0 / 증량 +300kcal)를 넣으면 **기초대사량(BMR)·하루 소모량(TDEE)·추천 목표 칼로리**를 실시간으로 계산합니다. **추천 목표 적용하기**를 누르면 하루 목표에 바로 반영되고, 입력값은 `localStorage`에 저장되어 다시 열어도 그대로예요.
-- **AI 분석 연결**: 제공자 선택(**Google Gemini** 기본 / OpenAI), 제공자별 API 키 입력(이 브라우저 `localStorage`에만 저장), 모델 선택(Gemini `gemini-2.5-flash`·`gemini-2.0-flash`·`gemini-2.5-flash-lite`·`gemini-2.5-pro`·직접 입력 / OpenAI `gpt-4o-mini`·`gpt-4o`), 켜기/끄기, **키 확인**(연결 테스트).
+- **AI 분석 연결**: 제공자 선택(**Google Gemini** 기본 / OpenAI), 제공자별 API 키 입력(이 브라우저 `localStorage`에만 저장), 모델 선택(Gemini `gemini-2.0-flash`(기본)·`gemini-2.5-flash`·`gemini-1.5-flash`·`gemini-2.5-flash-lite`·`gemini-2.5-pro`·직접 입력 / OpenAI `gpt-4o-mini`·`gpt-4o`), 켜기/끄기, **키 확인**(연결 테스트 + 쓸 수 있는 모델 목록), Gemini 404 시 모델 자동 탐색·1회 재시도.
 - 데이터 관리: 오늘 기록 지우기 / 모든 기록·키 초기화.
 
 ---
@@ -100,10 +100,12 @@ TDEE = round(BMR × 활동계수)          // 1.2 / 1.375 / 1.55 / 1.725
 
 1. [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 API 키를 발급받습니다(`AIza...`).
 2. 설정 → **Gemini API 키**에 붙여넣기 → 저장 (자동으로 AI 모드 ON)
-3. 모델 선택 — `gemini-2.5-flash`(기본) · `gemini-2.0-flash` · `gemini-2.5-flash-lite` · `gemini-2.5-pro`, 또는 `모델명 직접 입력`
-4. **키 확인**으로 연결 테스트(`GET /v1beta/models`) → 분석 화면에서 사진을 올리면 실제 분석
+3. 모델 선택 — `gemini-2.0-flash`(기본) · `gemini-2.5-flash` · `gemini-1.5-flash` · `gemini-2.5-flash-lite` · `gemini-2.5-pro`, 또는 `모델명 직접 입력`
+4. **키 확인**으로 연결 테스트(`GET /v1beta/models?pageSize=100`) → 이 키에서 `supportedGenerationMethods`에 `generateContent`가 들어 있는 모델만 골라 개수와 이름을 보여 주고, 지금 고른 모델을 쓸 수 없으면 쓸 수 있는 모델로 자동으로 바꿔 줍니다 (그 목록은 모델 선택에도 추가됨).
+5. 분석 화면에서 사진을 올리면 실제 분석
 
 - 요청은 브라우저에서 `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key=...`로 직접 나갑니다. 서버가 없어서 **키는 사용자 브라우저 밖으로 나가지 않습니다**(Google 외).
+- **404 자동 복구**: 모델명을 찾을 수 없다는 404가 오면 실패 카드를 띄우기 전에 `GET /v1beta/models?key=...&pageSize=100`으로 이 키에서 실제로 쓸 수 있는 모델을 조회하고, 우선순위(`gemini-2.5-flash` 계열 → `gemini-2.0-flash` 계열 → `gemini-1.5-flash` 계열 → 기타 flash/pro, embedding/imagen/veo/tts 등 제외)로 하나를 골라 **한 번 자동 재시도**합니다. 성공하면 그 모델명을 저장해 다음부터 바로 그 모델로 분석합니다.
 - 사진은 긴 변 1,200px JPEG를 base64로 바꿔 `inline_data`(`mime_type` + `data`)로 보내고, `generationConfig.responseMimeType: "application/json"`으로 아래 스키마를 받습니다.
 - `gemini-2.5-flash` 계열은 기본 '생각(thinking)'이 출력 토큰을 먼저 써서 JSON이 비는 일이 있어, `thinkingConfig.thinkingBudget = 0`으로 꺼 두었습니다.
 - 무료 티어는 모델별 하루/분당 요청 한도가 있습니다. 한도를 넘으면 429 오류 카드가 뜨고, 잠시 뒤나 다음 날 다시 시도하면 됩니다.
