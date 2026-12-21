@@ -494,11 +494,10 @@
     box-shadow:0 12px 26px rgba(80,50,20,.16);
   }
   .cm-stage canvas{ display:block; width:100%; height:auto; }
-  .cm-fields{ display:grid; grid-template-columns:76px 1fr; gap:7px; margin-top:10px; }
+  .cm-fields{ display:grid; grid-template-columns:96px; gap:7px; margin-top:10px; }
   .cm-field{ min-width:0; }
   .cm-field label{ display:block; font-size:9.5px; font-weight:900; color:var(--ink3); margin:0 0 4px 2px; letter-spacing:-.1px; }
   .cm-field .input{ padding:9px 10px; font-size:12px; border-radius:11px; }
-  .cm-field textarea.input{ height:46px; padding:7px 9px; line-height:1.4; resize:none; font-size:11.5px; }
   .cm-field input[type="number"]{ text-align:center; font-variant-numeric:tabular-nums; }
   .cm-actions{ display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:10px; }
   .cm-note{ margin:9px 2px 0; font-size:10px; line-height:1.5; color:var(--ink3); font-weight:600; text-align:center; }
@@ -647,10 +646,6 @@
         <div class="cm-field">
           <label for="cardDay">Day</label>
           <input class="input" id="cardDay" type="number" inputmode="numeric" min="1" max="999" step="1">
-        </div>
-        <div class="cm-field">
-          <label for="cardMemo">한 줄 코멘트</label>
-          <textarea class="input" id="cardMemo" rows="2" maxlength="90" autocomplete="off" spellcheck="false" placeholder="비우면 기본 코멘트로 채워져요"></textarea>
         </div>
       </div>
       <div class="cm-actions">
@@ -1923,7 +1918,7 @@
      ============================================================ */
   var CARD_W = 1080, CARD_H = 1350;
   var CARD_FONT = '"Pretendard","Pretendard Variable","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif';
-  var card = { day: 1, memo: '', token: 0, blob: null };
+  var card = { day: 1, token: 0, blob: null };
 
   function cardFont(size, weight) { return (weight || 700) + ' ' + size + 'px ' + CARD_FONT; }
 
@@ -1938,37 +1933,60 @@
     return Math.max(1, n);
   }
 
-  function cardCompare(p, a) {
-    var appEst = Math.max(10, a.appEst || Math.round(p.kcal * 1.8 / 10) * 10);
-    var diff = appEst - p.kcal;
-    var pct = appEst ? Math.round(Math.abs(diff) / appEst * 100) : 0;
-    return {
-      appEst: appEst,
-      text: diff > 0
-        ? '일반 앱 ' + won(appEst) + 'kcal 대비 약 ' + pct + '% 적게'
-        : diff < 0
-          ? '일반 앱 ' + won(appEst) + 'kcal보다 약 ' + pct + '% 많게'
-          : '일반 앱 ' + won(appEst) + 'kcal와 거의 같아요',
-      tone: diff > 0 ? 'less' : (diff < 0 ? 'more' : 'same')
-    };
+  /* 하루 적정 칼로리 대비 섭취 % — 1% 미만은 소수점 1자리, 1% 이상은 반올림 정수 */
+  function cardPctText(kcal, target) {
+    var raw = kcal / Math.max(1, target) * 100;
+    if (raw < 1) return (Math.round(raw * 100) / 100).toFixed(1) + '%';
+    return Math.round(raw) + '%';
+  }
+
+  /* 현재 분석이 이미 오늘 기록에 담겼는지 — 담겼으면 오늘 합계에 다시 더하지 않는다 */
+  function cardPendingKcal(a, p) {
+    if (a && a.entryId) {
+      for (var i = 0; i < state.entries.length; i++) {
+        if (state.entries[i].id === a.entryId) return 0;
+      }
+    }
+    return p.kcal;
+  }
+
+  /* 최근 n일(오늘 포함) 기록 합계 + 아직 기록에 담기지 않은 현재 음식 칼로리 */
+  function cardIntakeOverDays(n, pendingKcal) {
+    var days = Math.max(1, Math.round(n) || 1);
+    var now = new Date();
+    var start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).getTime();
+    var end = Date.now() + 3600e3;
+    var sum = 0;
+    (state.entries || []).forEach(function (e) {
+      var t = e.at || 0;
+      if (t >= start && t <= end) sum += (e.kcal || 0);
+    });
+    return sum + (pendingKcal || 0);
   }
 
   function cardData() {
     var a = analysis;
     if (!a) return null;
     var p = computePortion(a);
-    var bowl = BOWLS[a.bowl] || BOWLS.medium;
-    var fill = FILLS[a.fill] || FILLS.normal;
-    var ref = REFS[a.ref] || REFS.spoon;
+    var target = clamp(Math.round(Number(state.goal) || DEFAULT_GOAL), 800, 5000);
+    var day = Math.max(1, card.day);
+    var pending = cardPendingKcal(a, p);
+    var todayKcal = cardIntakeOverDays(1, pending);
+    var totalKcal = cardIntakeOverDays(day, pending);
+    var totalTarget = target * day;
     var now = new Date();
     return {
       name: a.name,
       kcal: p.kcal,
-      meta: '약 ' + won(p.weight) + 'g · ' + fill.name + ' · ' + bowl.name + '형 그릇',
-      cmp: cardCompare(p, a),
-      refTag: ref.short + ' ' + ref.dim + ' 기준',
-      memo: card.memo || foodTip(a, currentGoalKey()),
-      day: card.day,
+      day: day,
+      target: target,
+      todayKcal: todayKcal,
+      todayPct: todayKcal / target * 100,
+      todayPctText: cardPctText(todayKcal, target),
+      totalKcal: totalKcal,
+      totalTarget: totalTarget,
+      totalPct: totalKcal / totalTarget * 100,
+      totalPctText: cardPctText(totalKcal, totalTarget),
       photo: a.photo,
       date: now.getFullYear() + '.' + ('0' + (now.getMonth() + 1)).slice(-2) + '.' + ('0' + now.getDate()).slice(-2)
     };
@@ -2044,78 +2062,75 @@
     ctx.restore();
   }
 
-  function drawCardPill(ctx, x, y, h, text, bg, fg, size) {
-    ctx.font = cardFont(size || 26, 800);
-    var w = ctx.measureText(text).width + 44;
+  function drawCardBar(ctx, x, y, w, h, pct, kcal) {
     roundPath(ctx, x, y, w, h, h / 2);
-    ctx.fillStyle = bg;
+    ctx.fillStyle = 'rgba(198,162,124,.26)';
     ctx.fill();
-    ctx.fillStyle = fg;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, x + 22, y + h / 2 + 1);
-    ctx.textBaseline = 'alphabetic';
-    return w;
+    var fillW = w * Math.max(0, Math.min(1, pct / 100));
+    if (kcal > 0) fillW = Math.max(14, fillW);
+    if (fillW <= 0) return;
+    fillW = Math.min(w, fillW);
+    roundPath(ctx, x, y, fillW, h, h / 2);
+    var g = ctx.createLinearGradient(x, 0, x + fillW, 0);
+    g.addColorStop(0, '#F2AE78');
+    g.addColorStop(1, '#E2662A');
+    ctx.fillStyle = g;
+    ctx.fill();
   }
 
   function drawChallengeCard(cv, d, img) {
     var ctx = cv.getContext('2d');
     if (!ctx || !d) return;
-    var M = 72, innerW = CARD_W - M * 2;
+    var M = 84, innerW = CARD_W - M * 2;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, CARD_W, CARD_H);
 
-    /* 배경 — 크림 바탕에 위쪽 은은한 빛, 아래쪽 따뜻한 그늘 */
-    ctx.fillStyle = '#FBF3E7';
+    /* 배경 — 크림 바탕에 위쪽 은은한 빛, 아래쪽 옅은 따뜻한 기운 */
+    ctx.fillStyle = '#FBF4EA';
     ctx.fillRect(0, 0, CARD_W, CARD_H);
-    var glow = ctx.createRadialGradient(CARD_W * 0.5, -180, 80, CARD_W * 0.5, -180, 1150);
-    glow.addColorStop(0, 'rgba(255,255,255,.92)');
-    glow.addColorStop(0.55, 'rgba(255,248,238,.42)');
-    glow.addColorStop(1, 'rgba(255,248,238,0)');
+    var glow = ctx.createRadialGradient(CARD_W * 0.5, -200, 60, CARD_W * 0.5, -200, 1100);
+    glow.addColorStop(0, 'rgba(255,255,255,.90)');
+    glow.addColorStop(0.55, 'rgba(255,249,240,.40)');
+    glow.addColorStop(1, 'rgba(255,249,240,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, CARD_W, CARD_H);
-    var shade = ctx.createLinearGradient(0, CARD_H - 430, 0, CARD_H);
-    shade.addColorStop(0, 'rgba(238,214,186,0)');
-    shade.addColorStop(1, 'rgba(236,211,182,.55)');
+    var shade = ctx.createLinearGradient(0, CARD_H - 360, 0, CARD_H);
+    shade.addColorStop(0, 'rgba(238,216,190,0)');
+    shade.addColorStop(1, 'rgba(238,216,190,.32)');
     ctx.fillStyle = shade;
-    ctx.fillRect(0, CARD_H - 430, CARD_W, 430);
+    ctx.fillRect(0, CARD_H - 360, CARD_W, 360);
 
-    /* 얇은 프레임 */
-    ctx.strokeStyle = 'rgba(206,172,136,.42)';
-    ctx.lineWidth = 2;
-    roundPath(ctx, 30, 30, CARD_W - 60, CARD_H - 60, 34);
-    ctx.stroke();
-
-    /* 상단 — #내숟가락챌린지 배지 + Day */
-    var badge = '#내숟가락챌린지';
-    ctx.font = cardFont(27, 800);
-    var bw = ctx.measureText(badge).width + 46;
-    roundPath(ctx, M, 74, bw, 58, 29);
-    ctx.fillStyle = '#FFE8D6';
-    ctx.fill();
-    ctx.fillStyle = '#B9521D';
+    /* 상단 헤더 — 담백한 텍스트만 */
+    ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(badge, M + 23, 104);
+    ctx.font = cardFont(28, 700);
+    ctx.fillStyle = '#B4592A';
+    ctx.fillText('#내숟가락챌린지', M, 122);
 
     var dayTxt = 'Day ' + (d.day < 10 ? '0' + d.day : String(d.day));
-    var dw = ctx.measureText(dayTxt).width + 44;
-    roundPath(ctx, CARD_W - M - dw, 74, dw, 58, 29);
-    ctx.fillStyle = '#241C14';
-    ctx.fill();
-    ctx.fillStyle = '#FDF6EC';
-    ctx.fillText(dayTxt, CARD_W - M - dw + 22, 104);
-    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'right';
+    ctx.font = cardFont(28, 700);
+    ctx.fillStyle = '#6E6255';
+    ctx.fillText(dayTxt, CARD_W - M, 122);
+    ctx.textAlign = 'left';
 
-    /* 사진 — 둥근 모서리 32px, 중앙 크롭 */
-    var px = M, py = 168, pw = innerW, ph = 660, pr = 32;
+    /* 헤더 아래 가는 구분선 */
+    ctx.strokeStyle = 'rgba(196,164,128,.42)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(M, 158);
+    ctx.lineTo(CARD_W - M, 158);
+    ctx.stroke();
+
+    /* 사진 — 둥근 모서리 32px, 은은한 그림자, 사진 위 글자·배지 없음 */
+    var px = M, py = 190, pw = innerW, ph = 610, pr = 32;
     ctx.save();
-    ctx.shadowColor = 'rgba(80,50,20,.20)';
-    ctx.shadowBlur = 36;
+    ctx.shadowColor = 'rgba(80,50,20,.18)';
+    ctx.shadowBlur = 42;
     ctx.shadowOffsetY = 16;
-    roundPath(ctx, px - 10, py - 10, pw + 20, ph + 20, pr + 10);
-    ctx.fillStyle = '#FFFFFF';
+    roundPath(ctx, px, py, pw, ph, pr);
+    ctx.fillStyle = '#EFE3D3';
     ctx.fill();
     ctx.restore();
 
@@ -2127,111 +2142,112 @@
       ctx.fill();
     }
 
-    /* 사진 위 기준 물체 태그 */
-    ctx.font = cardFont(23, 800);
-    var tagW = ctx.measureText(d.refTag).width + 36;
-    ctx.save();
-    ctx.globalAlpha = 0.94;
-    roundPath(ctx, px + 22, py + ph - 22 - 48, tagW, 48, 24);
-    ctx.fillStyle = '#FFFDF9';
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = '#6B5F52';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(d.refTag, px + 40, py + ph - 22 - 23);
-    ctx.textBaseline = 'alphabetic';
-
-    /* 음식 이름 + 무게/양 */
-    var ny = py + ph + 78;
+    /* 음식 이름 — 굵고 선명하게, 한 줄에 맞게 크기 조정 */
+    var ny = py + ph + 86;
+    var nameSize = 64;
+    ctx.font = cardFont(nameSize, 800);
+    while (nameSize > 44 && ctx.measureText(d.name).width > innerW) {
+      nameSize -= 4;
+      ctx.font = cardFont(nameSize, 800);
+    }
     ctx.textAlign = 'left';
     ctx.fillStyle = '#241C14';
-    ctx.font = cardFont(54, 800);
     var nameLines = wrapText(ctx, d.name, innerW, 1);
     ctx.fillText(nameLines[0] || '', M, ny);
 
-    ctx.font = cardFont(26, 700);
-    ctx.fillStyle = '#A0927F';
-    ctx.fillText(d.meta, M, ny + 46);
-
     /* 핵심 숫자 — 112 kcal */
-    var ky = ny + 186;
+    var ky = ny + 140;
     var numTxt = won(d.kcal);
-    ctx.font = cardFont(112, 800);
+    ctx.font = cardFont(124, 800);
     ctx.fillStyle = '#241C14';
     ctx.fillText(numTxt, M, ky);
     var numW = ctx.measureText(numTxt).width;
-    ctx.font = cardFont(34, 800);
+    ctx.font = cardFont(32, 700);
     ctx.fillStyle = '#8B7B6A';
-    ctx.fillText('kcal', M + numW + 14, ky - 8);
-    var unitRight = M + numW + 14 + ctx.measureText('kcal').width;
+    ctx.fillText('kcal', M + numW + 14, ky - 6);
 
-    /* 비교 문구 — 숫자 옆에 들어가면 나란히, 아니면 아래에 (글짜 크기를 한 단계 줄여 먼저 시도) */
-    var tone = d.cmp.tone;
-    var bg = tone === 'less' ? 'rgba(46,125,91,.10)' : (tone === 'more' ? 'rgba(194,83,25,.10)' : 'rgba(110,98,85,.10)');
-    var fg = tone === 'less' ? '#25714A' : (tone === 'more' ? '#B9521D' : '#6E6255');
-    var pillSize = 26, cmpW = 0, pillX = 0, sameLine = false;
-    var sizes = [26, 22];
-    for (var si = 0; si < sizes.length; si++) {
-      ctx.font = cardFont(sizes[si], 800);
-      var wTry = ctx.measureText(d.cmp.text).width + 44;
-      if (CARD_W - M - wTry > unitRight + 38) {
-        pillSize = sizes[si]; cmpW = wTry; pillX = CARD_W - M - wTry; sameLine = true; break;
-      }
-    }
-    var pillY, under = false;
-    if (sameLine) {
-      pillY = ky - 84;
+    /* 칼로리 지표 — Day 1은 오늘 섭취 1개, Day 2 이상은 오늘 + N일 누적 2개 */
+    var statLabelY = ky + 56;        // 1082
+    var statPctY = statLabelY + 74;  // 1156
+    var barY = statPctY + 30;        // 1186
+    var statBarH = 8;
+    var capY = barY + statBarH + 40; // 1234
+
+    if (d.day <= 1) {
+      ctx.textAlign = 'left';
+      ctx.font = cardFont(27, 700);
+      ctx.fillStyle = '#8B7B6A';
+      ctx.fillText('1일차 섭취', M, statLabelY);
+
+      ctx.font = cardFont(64, 800);
+      ctx.fillStyle = '#B9521D';
+      ctx.fillText(d.todayPctText, M, statPctY + 4);
+
+      ctx.textAlign = 'right';
+      ctx.font = cardFont(28, 600);
+      ctx.fillStyle = '#8B7B6A';
+      ctx.fillText(won(d.todayKcal) + ' / ' + won(d.target) + ' kcal', CARD_W - M, statPctY);
+      ctx.textAlign = 'left';
+
+      drawCardBar(ctx, M, barY, innerW, statBarH, d.todayPct, d.todayKcal);
     } else {
-      under = true;
-      pillSize = 22;
-      ctx.font = cardFont(22, 800);
-      cmpW = ctx.measureText(d.cmp.text).width + 44;
-      pillX = M;
-      pillY = ky + 18;
-    }
-    drawCardPill(ctx, pillX, pillY, 56, d.cmp.text, bg, fg, pillSize);
+      var gap = 46;
+      var colW = (innerW - gap) / 2;
+      var col2X = M + colW + gap;
+      var divX = M + colW + gap / 2;
+      ctx.strokeStyle = 'rgba(196,164,128,.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(divX, statLabelY - 28);
+      ctx.lineTo(divX, capY + 8);
+      ctx.stroke();
 
-    /* 구분선 + 코치 한 줄 */
-    var lineY = under ? pillY + 56 + 26 : pillY + 56 + 57;
-    ctx.strokeStyle = 'rgba(214,183,150,.55)';
+      /* 1열 — 오늘 섭취 % */
+      ctx.textAlign = 'left';
+      ctx.font = cardFont(27, 700);
+      ctx.fillStyle = '#8B7B6A';
+      ctx.fillText('오늘 섭취', M, statLabelY);
+      ctx.font = cardFont(58, 800);
+      ctx.fillStyle = '#B9521D';
+      ctx.fillText(d.todayPctText, M, statPctY);
+      drawCardBar(ctx, M, barY, colW, statBarH, d.todayPct, d.todayKcal);
+      ctx.font = cardFont(24, 600);
+      ctx.fillStyle = '#A0927F';
+      ctx.fillText(won(d.todayKcal) + ' / ' + won(d.target) + ' kcal', M, capY);
+
+      /* 2열 — N일 누적 % */
+      ctx.font = cardFont(27, 700);
+      ctx.fillStyle = '#8B7B6A';
+      ctx.fillText(d.day + '일 누적', col2X, statLabelY);
+      ctx.font = cardFont(58, 800);
+      ctx.fillStyle = '#B9521D';
+      ctx.fillText(d.totalPctText, col2X, statPctY);
+      drawCardBar(ctx, col2X, barY, colW, statBarH, d.totalPct, d.totalKcal);
+      ctx.font = cardFont(24, 600);
+      ctx.fillStyle = '#A0927F';
+      ctx.fillText(won(d.totalKcal) + ' / ' + won(d.totalTarget) + ' kcal', col2X, capY);
+    }
+
+    /* 최하단 — 가는 구분선 + 브랜드·날짜 */
+    ctx.strokeStyle = 'rgba(196,164,128,.38)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(M, lineY);
-    ctx.lineTo(CARD_W - M, lineY);
+    ctx.moveTo(M, 1272);
+    ctx.lineTo(CARD_W - M, 1272);
     ctx.stroke();
 
-    var chY = lineY + (under ? 44 : 60);
-    var lh = 44;
-    ctx.font = cardFont(28, 700);
-    var memoLines = wrapText(ctx, d.memo, innerW - 34, under ? 1 : 2);
-    if (memoLines.length) {
-      ctx.fillStyle = 'rgba(226,102,42,.85)';
-      roundPath(ctx, M, chY - 32, 6, lh * (memoLines.length - 1) + 44, 3);
-      ctx.fill();
-      ctx.fillStyle = '#6E6255';
-      for (var i = 0; i < memoLines.length; i++) ctx.fillText(memoLines[i], M + 30, chY + i * lh);
-    }
-
-    /* 최하단 — 브랜드 표기 */
-    var footY = CARD_H - 54;
-    ctx.strokeStyle = 'rgba(214,183,150,.45)';
-    ctx.beginPath();
-    ctx.moveTo(M, footY - 44);
-    ctx.lineTo(CARD_W - M, footY - 44);
-    ctx.stroke();
-
-    drawSpoonMark(ctx, M + 14, footY - 8, 30, '#B4592A');
-    ctx.font = cardFont(25, 800);
+    var footY = 1312;
+    drawSpoonMark(ctx, M + 13, footY, 26, '#B4592A');
+    ctx.font = cardFont(25, 700);
     ctx.fillStyle = '#8B7B6A';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('숟가락 칼로리', M + 40, footY - 7);
+    ctx.fillText('숟가락 칼로리', M + 38, footY + 1);
 
     ctx.textAlign = 'right';
-    ctx.font = cardFont(23, 700);
+    ctx.font = cardFont(24, 600);
     ctx.fillStyle = '#A0927F';
-    ctx.fillText(d.date, CARD_W - M, footY - 7);
+    ctx.fillText(d.date, CARD_W - M, footY + 1);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
 
@@ -2254,20 +2270,17 @@
 
   /* 입력칸에 지금 적힌 값으로 카드 상태를 맞춤 */
   function syncCardInputs() {
-    var dayEl = $('#cardDay'), memoEl = $('#cardMemo');
+    var dayEl = $('#cardDay');
     if (dayEl) {
       var n = parseInt(dayEl.value, 10);
       card.day = clamp(isFinite(n) && n > 0 ? n : 1, 1, 999);
     }
-    if (memoEl) card.memo = String(memoEl.value || '').slice(0, 90);
   }
 
   function openCardModal() {
     if (!analysis) return;
     card.day = cardDayNumber();
-    card.memo = foodTip(analysis, currentGoalKey());
     $('#cardDay').value = String(card.day);
-    $('#cardMemo').value = card.memo;
     $('#cardModal').hidden = false;
     card.token++;
     renderChallengeCard();
@@ -2469,7 +2482,7 @@
     var thumb = '';
     try { thumb = await makeThumb(a.photo); } catch (e) { thumb = ''; }
 
-    state.entries.unshift({
+    var entry = {
       id: uid(),
       name: a.name,
       emoji: a.emoji || '🍽️',
@@ -2485,7 +2498,9 @@
       appEst: Math.round(a.appEst || p.kcal),
       thumb: thumb,
       at: Date.now()
-    });
+    };
+    state.entries.unshift(entry);
+    a.entryId = entry.id; /* 챌린지 카드가 오늘 합계에 같은 음식을 두 번 더하지 않도록 */
     state.entries = state.entries.slice(0, 80);
     saveState();
     switchView('today');
@@ -2534,7 +2549,7 @@
         : { cls: 'warn', text: '키 저장됨 · 지금은 데모 모드' };
 
     $('#viewSettings').innerHTML = '' +
-      '<div class="page-head"><h2>설정</h2><span>v0.4 · Gemini</span></div>' +
+      '<div class="page-head"><h2>설정</h2><span>v0.5 · Gemini</span></div>' +
 
       calcCardHtml() +
 
@@ -2623,7 +2638,7 @@
       '<div class="card">' +
         '<div class="card-title">이 앱에 대해</div>' +
         '<div class="about">' +
-          '<b>숟가락 칼로리 v0.4</b> — 사진 속 기준 물체(숟가락 4cm · 젓가락 21cm · 카드 8.5cm)로 그릇 지름을 추정하고, 담긴 양을 보정해 칼로리를 계산하는 프로토타입이에요. 사진 분석은 Google Gemini(무료 티어) 또는 OpenAI 중 고른 제공자로 동작해요.<br><br>' +
+          '<b>숟가락 칼로리 v0.5</b> — 사진 속 기준 물체(숟가락 4cm · 젓가락 21cm · 카드 8.5cm)로 그릇 지름을 추정하고, 담긴 양을 보정해 칼로리를 계산하는 프로토타입이에요. 사진 분석은 Google Gemini(무료 티어) 또는 OpenAI 중 고른 제공자로 동작해요.<br><br>' +
           '<b>한계</b> · 사진 한 장으로 그릇 깊이와 음식 높이를 정확히 알 수는 없어서, 양 보정 버튼으로 한 번 맞춰 주는 방식이에요. 계산값은 참고용이며 의료·영양 처방이 아닙니다.' +
         '</div>' +
       '</div>';
@@ -3081,19 +3096,12 @@
       });
     });
 
-    /* 인스타 챌린지 카드 — Day·코멘트 수정하면 카드를 다시 그림 */
+    /* 인스타 챌린지 카드 — Day를 수정하면 카드를 다시 그림 */
     var dayInput = $('#cardDay');
     if (dayInput) dayInput.addEventListener('input', function () {
       var n = parseInt(dayInput.value, 10);
       card.day = clamp(isFinite(n) && n > 0 ? n : 1, 1, 999);
       renderChallengeCard();
-    });
-    var memoInput = $('#cardMemo');
-    var memoTimer = null;
-    if (memoInput) memoInput.addEventListener('input', function () {
-      card.memo = String(memoInput.value || '').slice(0, 90);
-      clearTimeout(memoTimer);
-      memoTimer = setTimeout(renderChallengeCard, 90);
     });
     var cardModal = $('#cardModal');
     if (cardModal) cardModal.addEventListener('click', function (ev) {
