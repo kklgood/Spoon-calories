@@ -504,6 +504,22 @@
   .cm-field input[type="number"]{ text-align:center; font-variant-numeric:tabular-nums; }
   .cm-actions{ display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:10px; }
   .cm-note{ margin:9px 2px 0; font-size:10px; line-height:1.5; color:var(--ink3); font-weight:600; text-align:center; }
+  /* ---------- 오늘 탭: 챌린지 카드 버튼 · 최근 7일 요약 ---------- */
+  .btn.insta.is-off{ opacity:.45; box-shadow:none; }
+  .today-card-btn{ margin:0 0 12px; }
+  .week-card{ padding:16px 18px 15px; }
+  .week-top{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:0 0 12px; }
+  .week-top b{ font-size:25px; font-weight:900; letter-spacing:-1px; color:var(--accent-deep); font-variant-numeric:tabular-nums; }
+  .week-top span{ font-size:11px; font-weight:700; color:var(--ink3); font-variant-numeric:tabular-nums; }
+  .week-bars{ display:grid; grid-template-columns:repeat(7,1fr); gap:6px; align-items:end; }
+  .week-col{ display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .week-track{ width:100%; max-width:26px; height:56px; border-radius:8px; background:#F4EBE0; display:flex; align-items:flex-end; overflow:hidden; }
+  .week-fill{ width:100%; border-radius:8px; background:linear-gradient(180deg,#F5A05E,#E2662A); }
+  .week-fill.over{ background:linear-gradient(180deg,#E8736B,#D9433B); }
+  .week-col.today .week-track{ box-shadow:0 0 0 1.5px rgba(226,102,42,.45); }
+  .week-day{ font-size:9.5px; font-weight:800; color:var(--ink3); }
+  .week-col.today .week-day{ color:var(--accent-deep); }
+  .week-pct{ font-size:9px; font-weight:700; color:var(--ink3); font-variant-numeric:tabular-nums; }
   /* ---------- toast ---------- */
   .toast{
     position:absolute; left:50%; bottom:calc(84px + env(safe-area-inset-bottom));
@@ -899,6 +915,83 @@
     };
   })();
 
+  /* 음식 사진 보관함 — IndexedDB(spoon-calorie-db · store photos, key=entry.id).
+     사생활 보호 모드·file:// 등 IndexedDB가 막히면 메모리로 대체해 그 세션 동안은 그대로 쓴다. */
+  var photoStore = (function () {
+    var DB_NAME = 'spoon-calorie-db';
+    var STORE = 'photos';
+    var mem = {};
+    var dbPromise = null;
+    var broken = false;
+
+    function openDB() {
+      if (broken) return Promise.reject(new Error('indexedDB unavailable'));
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise(function (resolve, reject) {
+        var done = false;
+        var timer = setTimeout(function () { if (!done) { done = true; reject(new Error('indexedDB timeout')); } }, 2500);
+        try {
+          if (!window.indexedDB) throw new Error('no indexedDB');
+          var req = window.indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = function () {
+            var db = req.result;
+            if (db && !db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+          };
+          req.onsuccess = function () {
+            if (done) { try { req.result.close(); } catch (e) {} return; }
+            done = true; clearTimeout(timer); resolve(req.result);
+          };
+          req.onerror = function () { if (done) return; done = true; clearTimeout(timer); reject(req.error || new Error('indexedDB open failed')); };
+          req.onblocked = function () { if (done) return; done = true; clearTimeout(timer); reject(new Error('indexedDB blocked')); };
+        } catch (e) {
+          done = true; clearTimeout(timer); reject(e);
+        }
+      }).catch(function (err) { broken = true; dbPromise = null; throw err; });
+      return dbPromise;
+    }
+
+    function withStore(mode, fn) {
+      return openDB().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var tx;
+          try { tx = db.transaction(STORE, mode); } catch (e) { reject(e); return; }
+          var req;
+          try { req = fn(tx.objectStore(STORE)); } catch (e) { reject(e); return; }
+          tx.oncomplete = function () { resolve(req && 'result' in req ? req.result : undefined); };
+          tx.onerror = function () { reject(tx.error || new Error('indexedDB error')); };
+          tx.onabort = function () { reject(tx.error || new Error('indexedDB abort')); };
+        });
+      });
+    }
+
+    return {
+      /* 저장 — IndexedDB에 성공하거나 메모리 폴백에라도 남으면 true */
+      set: function (id, dataUrl) {
+        if (!id) return Promise.resolve(false);
+        mem[id] = dataUrl;
+        return withStore('readwrite', function (st) { return st.put(dataUrl, id); })
+          .then(function () { return true; }, function () { return true; });
+      },
+      get: function (id) {
+        if (!id) return Promise.resolve(null);
+        return withStore('readonly', function (st) { return st.get(id); })
+          .then(function (v) { return (v == null) ? (mem[id] || null) : v; },
+                function () { return mem[id] || null; });
+      },
+      del: function (id) {
+        if (!id) return Promise.resolve(false);
+        delete mem[id];
+        return withStore('readwrite', function (st) { return st.delete(id); })
+          .then(function () { return true; }, function () { return false; });
+      },
+      clear: function () {
+        mem = {};
+        return withStore('readwrite', function (st) { return st.clear(); })
+          .then(function () { return true; }, function () { return false; });
+      }
+    };
+  })();
+
   /* ============================================================
      상태
      ============================================================ */
@@ -1008,7 +1101,7 @@
     /* 용량 초과 시 오래된 기록의 썸네일부터 포기하고 재시도 */
     try {
       state.entries = state.entries.map(function (e, i) {
-        return i < 6 ? e : { id: e.id, name: e.name, emoji: e.emoji, kcal: e.kcal, weight: e.weight, carbs: e.carbs, protein: e.protein, fat: e.fat, ref: e.ref, bowl: e.bowl, fill: e.fill, source: e.source, appEst: e.appEst, thumb: '', at: e.at };
+        return i < 6 ? e : { id: e.id, name: e.name, emoji: e.emoji, kcal: e.kcal, weight: e.weight, carbs: e.carbs, protein: e.protein, fat: e.fat, ref: e.ref, bowl: e.bowl, fill: e.fill, source: e.source, appEst: e.appEst, thumb: '', hasPhoto: e.hasPhoto, at: e.at };
       });
       if (storage.set(STORAGE_KEY, JSON.stringify(payload))) return true;
     } catch (e) {}
@@ -1150,6 +1243,25 @@
           return cv.toDataURL('image/jpeg', quality || 0.86);
         } catch (e) { return raw; }
       }).catch(function () { return raw; });
+    });
+  }
+
+  /* data URL 사진을 긴 변 maxPx 이하·JPEG로 가볍게 줄여 보관용으로 만든다 */
+  function resizeDataURL(src, maxPx, quality) {
+    return loadImage(src).then(function (img) {
+      var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      if (!w || !h) return src;
+      var longest = Math.max(w, h);
+      var scale = Math.min(1, (maxPx || 900) / longest);
+      var cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w * scale));
+      cv.height = Math.max(1, Math.round(h * scale));
+      var ctx = cv.getContext('2d');
+      if (!ctx) return src;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      return cv.toDataURL('image/jpeg', quality || 0.8);
     });
   }
 
@@ -1918,11 +2030,14 @@
 
   /* ============================================================
      인스타 챌린지 카드 (canvas 1080×1350, 피드 4:5)
+     v0.7 — 오늘 식단 사진을 IndexedDB에서 되살려 겹쳐진 폴라로이드 콜라주로 그린다
      ============================================================ */
   var CARD_W = 1080, CARD_H = 1350;
   var CARD_FONT = '"Pretendard","Pretendard Variable","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif';
   var CARD_HAND_FONT = '"Nanum Pen Script","Gaegu",cursive,sans-serif';
-  var card = { day: 1, token: 0, blob: null };
+  var card = { day: 1, token: 0, blob: null, fromToday: false };
+  /* 항목 id → 저장된 음식 사진(data URL). 오늘 탭 썸네일과 카드가 함께 쓴다 */
+  var cardPhotoCache = {};
 
   function cardFont(size, weight) { return (weight || 700) + ' ' + size + 'px ' + CARD_FONT; }
   function handFont(size, weight) { return (weight || 400) + ' ' + size + 'px ' + CARD_HAND_FONT; }
@@ -1949,11 +2064,13 @@
   function cardFontSample(d) {
     var dayTxt = 'Day ' + (d.day < 10 ? '0' + d.day : String(d.day));
     return [
-      d.name, won(d.kcal), d.date, d.day + '일 누적', dayTxt,
-      '#내숟가락챌린지 · 숟가락 칼로리 1일차 섭취 오늘 누적 kcal Day',
-      '0123456789.,%()/-',
-      won(d.todayKcal), won(d.target), won(d.totalKcal), won(d.totalTarget),
-      d.todayPctText, d.totalPctText
+      d.menuText || '', d.name || '', won(d.todayKcal), d.date, d.day + '일 누적',
+      '1일차 섭취 오늘 누적', dayTxt,
+      '#내숟가락챌린지 · 숟가락 칼로리 Day kcal',
+      '0123456789.,%()/-·외 끼',
+      won(d.target), won(d.totalKcal), won(d.totalTarget),
+      d.todayPctText, d.totalPctText,
+      (d.items || []).map(function (it) { return it.name; }).join(' ')
     ].join(' ');
   }
   function ensureCardFonts(sample) {
@@ -2016,20 +2133,68 @@
     return sum + (pendingKcal || 0);
   }
 
+  /* 오늘 먹은 끼니 목록(오래된 순). 결과 화면에서 열면 아직 담기지 않은 현재 분석도 한 끼로 더한다 */
+  function cardItems() {
+    var items = todayEntries().slice().reverse().map(function (e) {
+      return {
+        id: e.id, name: e.name, kcal: e.kcal || 0, pending: false,
+        hasPhoto: !!e.hasPhoto, thumb: e.thumb || '', src: e.thumb || ''
+      };
+    });
+    if (!card.fromToday && analysis) {
+      var p = computePortion(analysis);
+      var pending = cardPendingKcal(analysis, p);
+      if (pending > 0 && analysis.photo) {
+        items.push({ id: '', name: analysis.name, kcal: p.kcal, pending: true, hasPhoto: false, thumb: '', src: analysis.photo });
+      } else if (pending > 0) {
+        items.push({ id: '', name: analysis.name, kcal: p.kcal, pending: true, hasPhoto: false, thumb: '', src: '' });
+      }
+    }
+    return items;
+  }
+
+  /* 항목의 사진 data URL — IndexedDB에 있으면 그것을, 없으면 기록의 작은 썸네일을 쓴다 */
+  function cardItemPhoto(it) {
+    if (!it) return Promise.resolve('');
+    if (!it.id) return Promise.resolve(it.src || '');
+    if (it.hasPhoto) {
+      if (cardPhotoCache[it.id]) return Promise.resolve(cardPhotoCache[it.id]);
+      return photoStore.get(it.id).then(function (p) {
+        if (p) { cardPhotoCache[it.id] = p; return p; }
+        return it.thumb || '';
+      }, function () { return it.thumb || ''; });
+    }
+    return Promise.resolve(it.thumb || it.src || '');
+  }
+
+  /* 메뉴 요약 — 1끼: 호박죽 / 2끼: 호박죽 · 샐러드 / 3끼 이상: 호박죽 · 샐러드 외 1끼 */
+  function cardMenuText(names) {
+    var list = (names || []).filter(function (n) { return n; });
+    if (!list.length) return '오늘의 식단';
+    if (list.length === 1) return list[0];
+    if (list.length === 2) return list[0] + ' · ' + list[1];
+    return list[0] + ' · ' + list[1] + ' 외 ' + (list.length - 2) + '끼';
+  }
+
   function cardData() {
-    var a = analysis;
-    if (!a) return null;
-    var p = computePortion(a);
+    var items = cardItems();
+    if (!items.length) return null;
     var target = clamp(Math.round(Number(state.goal) || DEFAULT_GOAL), 800, 5000);
     var day = Math.max(1, card.day);
-    var pending = cardPendingKcal(a, p);
+    var pending = 0;
+    items.forEach(function (it) { if (it.pending) pending += (it.kcal || 0); });
     var todayKcal = cardIntakeOverDays(1, pending);
     var totalKcal = cardIntakeOverDays(day, pending);
     var totalTarget = target * day;
     var now = new Date();
+    var photos = items.filter(function (it) { return it.pending || it.hasPhoto || it.thumb; });
+    if (photos.length > 4) photos = photos.slice(photos.length - 4); /* 5장 이상이면 최신 4장만 깔끔하게 */
     return {
-      name: a.name,
-      kcal: p.kcal,
+      items: items,
+      photos: photos,
+      menuText: cardMenuText(items.map(function (it) { return it.name; })),
+      name: items.length === 1 ? items[0].name : '',
+      kcal: items.reduce(function (s, it) { return s + (it.kcal || 0); }, 0),
       day: day,
       target: target,
       todayKcal: todayKcal,
@@ -2039,7 +2204,7 @@
       totalTarget: totalTarget,
       totalPct: totalKcal / totalTarget * 100,
       totalPctText: cardPctText(totalKcal, totalTarget),
-      photo: a.photo,
+      photo: photos.length ? (photos[0].src || photos[0].thumb || '') : '',
       date: now.getFullYear() + '.' + ('0' + (now.getMonth() + 1)).slice(-2) + '.' + ('0' + now.getDate()).slice(-2)
     };
   }
@@ -2187,14 +2352,8 @@
     return x + lw + gap + pw;
   }
 
-  function drawChallengeCard(cv, d, img) {
-    var ctx = cv.getContext('2d');
-    if (!ctx || !d) return;
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, CARD_W, CARD_H);
-
-    /* ===== 배경 — 은은하고 따뜻한 린넨/미색 바탕 ===== */
+  /* ===== 공통 배경 — 은은하고 따뜻한 린넨/미색 바탕 ===== */
+  function drawCardBackground(ctx) {
     ctx.fillStyle = '#ECE5D8';
     ctx.fillRect(0, 0, CARD_W, CARD_H);
     var bgGrad = ctx.createRadialGradient(CARD_W * 0.5, CARD_H * 0.34, 60, CARD_W * 0.5, CARD_H * 0.42, 920);
@@ -2214,8 +2373,138 @@
       ctx.fillStyle = (gi % 2 ? 'rgba(255,255,255,.055)' : 'rgba(120,96,70,.04)');
       ctx.fillRect(gx, gy, 2, 2);
     }
+  }
 
-    /* ===== 폴라로이드 인화지 프레임 — 살짝 떠 있는 드롭 섀도우 ===== */
+  /* ===== 메인 손글씨 — 메뉴 요약 + 오늘 총 kcal ===== */
+  function drawCardMain(ctx, d, x, baseline, maxW) {
+    var inkDark = '#2A241F', inkAccent = '#B85627', inkSoft = '#8D8276';
+    var kcalTxt = won(d.todayKcal);
+    var unitTxt = 'kcal';
+    var nameTxt = d.menuText || '';
+    var nameSize = 98, kcalSize = 94, unitSize = 48;
+    var mainGap = 26, unitGap = 10;
+    var measureMain = function () {
+      ctx.font = handFont(nameSize);
+      var nw = ctx.measureText(nameTxt).width;
+      ctx.font = handFont(kcalSize);
+      var kw = ctx.measureText(kcalTxt).width;
+      ctx.font = handFont(unitSize);
+      var uw = ctx.measureText(unitTxt).width;
+      return { nw: nw, kw: kw, uw: uw, total: nw + mainGap + kw + unitGap + uw };
+    };
+    var m = measureMain();
+    while (nameSize > 56 && m.total > maxW) {
+      nameSize -= 2;
+      kcalSize = Math.max(68, kcalSize - 2);
+      unitSize = Math.max(38, unitSize - 1);
+      m = measureMain();
+    }
+    if (m.total > maxW) {
+      ctx.font = handFont(nameSize);
+      var availName = Math.max(140, maxW - (mainGap + m.kw + unitGap + m.uw));
+      var nameLines = wrapText(ctx, nameTxt, availName, 1);
+      nameTxt = nameLines[0] || nameTxt;
+      m.nw = ctx.measureText(nameTxt).width;
+    }
+    ctx.font = handFont(nameSize);
+    ctx.fillStyle = inkDark;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(nameTxt, x, baseline);
+    /* 손으로 밑줄 하나 — 펜 메모 느낌 */
+    ctx.save();
+    ctx.strokeStyle = 'rgba(184,86,39,.34)';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x + 4, baseline + 18);
+    ctx.quadraticCurveTo(x + m.nw * 0.5, baseline + 25, x + m.nw - 4, baseline + 17);
+    ctx.stroke();
+    ctx.restore();
+
+    var kcalX = x + m.nw + mainGap;
+    ctx.font = handFont(kcalSize);
+    ctx.fillStyle = inkAccent;
+    ctx.fillText(kcalTxt, kcalX, baseline);
+    ctx.font = handFont(unitSize);
+    ctx.fillStyle = inkSoft;
+    ctx.fillText(unitTxt, kcalX + m.kw + unitGap, baseline - 2);
+  }
+
+  /* ===== 아래 손글씨 메모 — 해시태그·날짜 / 메뉴·총 kcal / 챌린지 % / 진행 바 / 브랜드 ===== */
+  function drawCardMemo(ctx, d, x, w, ys) {
+    var inkSoft = '#8D8276';
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+
+    /* 상단 메모 — 해시태그·Day · 날짜 */
+    var dayTxt = 'Day ' + (d.day < 10 ? '0' + d.day : String(d.day));
+    ctx.font = handFont(44);
+    ctx.fillStyle = inkSoft;
+    ctx.fillText('#내숟가락챌린지 · ' + dayTxt, x + 2, ys.meta);
+    ctx.textAlign = 'right';
+    ctx.font = handFont(42);
+    ctx.fillText(d.date, x + w - 2, ys.meta);
+    ctx.textAlign = 'left';
+
+    /* 메인 손글씨 — 메뉴 요약 + 총 kcal */
+    drawCardMain(ctx, d, x, ys.main, w);
+
+    /* 챌린지 % — Day 1은 오늘 한 칸, Day 2+는 오늘·누적 두 칸 */
+    if (d.day <= 1) {
+      var sub1 = '(' + won(d.todayKcal) + ' / ' + won(d.target) + ' kcal)';
+      var sub1Size = 44;
+      ctx.font = handFont(sub1Size);
+      var sub1W = ctx.measureText(sub1).width;
+      if (sub1W + 24 > w * 0.55) { sub1Size = 36; ctx.font = handFont(sub1Size); sub1W = ctx.measureText(sub1).width; }
+
+      drawHandStat(ctx, x, ys.stat, w - sub1W - 28, '1일차 섭취', d.todayPctText);
+
+      ctx.font = handFont(sub1Size);
+      ctx.fillStyle = inkSoft;
+      ctx.textAlign = 'right';
+      ctx.fillText(sub1, x + w, ys.stat);
+      ctx.textAlign = 'left';
+
+      drawHandBar(ctx, x, ys.bar1, w, 10, d.todayPct, d.todayKcal);
+    } else {
+      var colGap = 46;
+      var colW = (w - colGap) / 2;
+      var col2X = x + colW + colGap;
+
+      drawHandStat(ctx, x, ys.stat, colW, '오늘', d.todayPctText);
+      drawHandStat(ctx, col2X, ys.stat, colW, d.day + '일 누적', d.totalPctText);
+
+      var subSize2 = 40;
+      var subL = '(' + won(d.todayKcal) + ' / ' + won(d.target) + ' kcal)';
+      var subR = '(' + won(d.totalKcal) + ' / ' + won(d.totalTarget) + ' kcal)';
+      ctx.font = handFont(subSize2);
+      while (subSize2 > 30 && (ctx.measureText(subL).width > colW || ctx.measureText(subR).width > colW)) {
+        subSize2 -= 2;
+        ctx.font = handFont(subSize2);
+      }
+      ctx.fillStyle = inkSoft;
+      ctx.textAlign = 'left';
+      ctx.fillText(subL, x, ys.sub);
+      ctx.fillText(subR, col2X, ys.sub);
+
+      drawHandBar(ctx, x, ys.barN, colW, 10, d.todayPct, d.todayKcal);
+      drawHandBar(ctx, col2X, ys.barN, colW, 10, d.totalPct, d.totalKcal);
+    }
+
+    /* 최하단 — 아주 작은 브랜드 메모 */
+    var footY = ys.foot;
+    ctx.textBaseline = 'middle';
+    drawSpoonMark(ctx, x + 12, footY - 2, 26, '#B4592A');
+    ctx.font = handFont(38);
+    ctx.fillStyle = '#978B7C';
+    ctx.textAlign = 'left';
+    ctx.fillText('숟가락 칼로리', x + 38, footY);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  /* ===== 사진 1장 — 기존 클래식 단일 폴라로이드 프레임 ===== */
+  function drawClassicSingle(ctx, img, d) {
     var FX = 56, FY = 50, FW = CARD_W - 112, FH = CARD_H - 100; /* 968 × 1250 */
     var PAD = 46;
     var PX = FX + PAD, PY = FY + PAD, PW = FW - PAD * 2, PH = 758; /* 876 × 758, 아래 여백 넉넉 */
@@ -2292,131 +2581,130 @@
     roundPath(ctx, PX + 1, PY + 1, PW - 2, PH - 2, PR);
     ctx.stroke();
 
-    /* ===== 아래쪽 폴라로이드 메모 여백 — 손글씨 ===== */
-    var inkDark = '#2A241F', inkAccent = '#B85627', inkSoft = '#8D8276', inkLabel = '#6F6458';
-    ctx.textBaseline = 'alphabetic';
+    drawCardMemo(ctx, d, PX, PW, {
+      meta: 910, main: 1026, stat: 1124, sub: 1176, bar1: 1160, barN: 1194, foot: 1258
+    });
+  }
 
-    /* 작은 상단 메모 — 해시태그·Day · 날짜 */
-    var metaY = PY + PH + 56; /* 910 */
-    ctx.textAlign = 'left';
-    ctx.font = handFont(44);
-    ctx.fillStyle = inkSoft;
-    var dayTxt = 'Day ' + (d.day < 10 ? '0' + d.day : String(d.day));
-    ctx.fillText('#내숟가락챌린지 · ' + dayTxt, PX + 2, metaY);
+  /* ===== 겹쳐진 폴라로이드 인화지 한 장 — 흰 테두리 + 부드러운 그림자 + 정사각 사진 ===== */
+  function drawPolaroidPrint(ctx, img, cx, cy, w, angleDeg, opt) {
+    opt = opt || {};
+    var pad = opt.pad != null ? opt.pad : 30;
+    var pw = w - pad * 2;
+    var ph = pw; /* 클래식 폴라로이드처럼 정사각 사진 */
+    var bottom = opt.bottom != null ? opt.bottom : Math.round(pad * 3.2);
+    var h = pad + ph + bottom;
 
-    ctx.textAlign = 'right';
-    ctx.font = handFont(42);
-    ctx.fillStyle = inkSoft;
-    ctx.fillText(d.date, PX + PW - 2, metaY);
-    ctx.textAlign = 'left';
-
-    /* 메인 손글씨 — 음식 이름 + 칼로리 */
-    var mainY = PY + PH + 172; /* 1026 */
-    var kcalTxt = won(d.kcal);
-    var unitTxt = 'kcal';
-    var nameTxt = d.name;
-    var nameSize = 98, kcalSize = 94, unitSize = 48;
-    var mainGap = 26, unitGap = 10;
-    var measureMain = function () {
-      ctx.font = handFont(nameSize);
-      var nw = ctx.measureText(nameTxt).width;
-      ctx.font = handFont(kcalSize);
-      var kw = ctx.measureText(kcalTxt).width;
-      ctx.font = handFont(unitSize);
-      var uw = ctx.measureText(unitTxt).width;
-      return { nw: nw, kw: kw, uw: uw, total: nw + mainGap + kw + unitGap + uw };
-    };
-    var m = measureMain();
-    while (nameSize > 58 && m.total > PW) {
-      nameSize -= 2;
-      kcalSize = Math.max(72, kcalSize - 2);
-      unitSize = Math.max(40, unitSize - 1);
-      m = measureMain();
-    }
-    if (m.total > PW) {
-      ctx.font = handFont(nameSize);
-      var availName = Math.max(140, PW - (mainGap + m.kw + unitGap + m.uw));
-      var nameLines = wrapText(ctx, nameTxt, availName, 1);
-      nameTxt = nameLines[0] || nameTxt;
-      m.nw = ctx.measureText(nameTxt).width;
-    }
-    ctx.font = handFont(nameSize);
-    ctx.fillStyle = inkDark;
-    ctx.fillText(nameTxt, PX, mainY);
-    /* 손으로 밑줄 하나 — 펜 메모 느낌 */
     ctx.save();
-    ctx.strokeStyle = 'rgba(184,86,39,.34)';
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(PX + 4, mainY + 18);
-    ctx.quadraticCurveTo(PX + m.nw * 0.5, mainY + 25, PX + m.nw - 4, mainY + 17);
-    ctx.stroke();
+    ctx.translate(cx, cy);
+    ctx.rotate((angleDeg || 0) * Math.PI / 180);
+
+    /* 그림자 — 인화지가 살짝 떠 있는 느낌 */
+    ctx.save();
+    ctx.shadowColor = 'rgba(64,44,26,.32)';
+    ctx.shadowBlur = opt.shadowBlur || 38;
+    ctx.shadowOffsetY = opt.shadowY || 16;
+    ctx.shadowOffsetX = 5;
+    roundPath(ctx, -w / 2, -h / 2, w, h, 6);
+    ctx.fillStyle = '#FDFCF9';
+    ctx.fill();
     ctx.restore();
 
-    var kcalX = PX + m.nw + mainGap;
-    ctx.font = handFont(kcalSize);
-    ctx.fillStyle = inkAccent;
-    ctx.fillText(kcalTxt, kcalX, mainY);
-    ctx.font = handFont(unitSize);
-    ctx.fillStyle = inkSoft;
-    ctx.fillText(unitTxt, kcalX + m.kw + unitGap, mainY - 2);
+    /* 인화지 바탕 (아주 옅은 그라데이션) */
+    roundPath(ctx, -w / 2, -h / 2, w, h, 6);
+    var paperGrad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    paperGrad.addColorStop(0, '#FFFFFF');
+    paperGrad.addColorStop(0.55, '#FDFCF9');
+    paperGrad.addColorStop(1, '#F9F6EF');
+    ctx.fillStyle = paperGrad;
+    ctx.fill();
 
-    /* ===== 챌린지 % — 기존(v0.5) 계산 로직 그대로 ===== */
-    if (d.day <= 1) {
-      var sub1 = '(' + won(d.todayKcal) + ' / ' + won(d.target) + ' kcal)';
-      var sub1Size = 44;
-      ctx.font = handFont(sub1Size);
-      var sub1W = ctx.measureText(sub1).width;
-      var statY = PY + PH + 270; /* 1124 */
-      if (sub1W + 24 > PW * 0.55) { sub1Size = 36; ctx.font = handFont(sub1Size); sub1W = ctx.measureText(sub1).width; }
+    /* 가장자리 아주 가는 선 */
+    ctx.strokeStyle = 'rgba(150,128,100,.16)';
+    ctx.lineWidth = 1.6;
+    roundPath(ctx, -w / 2 + 1, -h / 2 + 1, w - 2, h - 2, 6);
+    ctx.stroke();
 
-      drawHandStat(ctx, PX, statY, PW - sub1W - 28, '1일차 섭취', d.todayPctText);
-
-      ctx.font = handFont(sub1Size);
-      ctx.fillStyle = inkSoft;
-      ctx.textAlign = 'right';
-      ctx.fillText(sub1, PX + PW, statY);
-      ctx.textAlign = 'left';
-
-      drawHandBar(ctx, PX, PY + PH + 306, PW, 10, d.todayPct, d.todayKcal); /* 1160 */
-    } else {
-      var colGap = 46;
-      var colW = (PW - colGap) / 2;
-      var col2X = PX + colW + colGap;
-      var statY2 = PY + PH + 268; /* 1122 */
-      var subY2 = statY2 + 54;    /* 1176 */
-      var barY2 = statY2 + 72;    /* 1194 */
-
-      drawHandStat(ctx, PX, statY2, colW, '오늘', d.todayPctText);
-      drawHandStat(ctx, col2X, statY2, colW, d.day + '일 누적', d.totalPctText);
-
-      var subSize2 = 40;
-      var subL = '(' + won(d.todayKcal) + ' / ' + won(d.target) + ' kcal)';
-      var subR = '(' + won(d.totalKcal) + ' / ' + won(d.totalTarget) + ' kcal)';
-      ctx.font = handFont(subSize2);
-      while (subSize2 > 30 && (ctx.measureText(subL).width > colW || ctx.measureText(subR).width > colW)) {
-        subSize2 -= 2;
-        ctx.font = handFont(subSize2);
+    /* 사진 — 사진 위 글자·배지 없음 */
+    var px = -pw / 2, py = -h / 2 + pad;
+    ctx.save();
+    roundPath(ctx, px, py, pw, ph, 4);
+    ctx.clip();
+    ctx.fillStyle = '#E7DFD2';
+    ctx.fillRect(px, py, pw, ph);
+    if (img) {
+      var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+      if (iw && ih) {
+        var scale = Math.max(pw / iw, ph / ih);
+        var sw = pw / scale, sh = ph / scale;
+        ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, px, py, pw, ph);
       }
-      ctx.fillStyle = inkSoft;
-      ctx.textAlign = 'left';
-      ctx.fillText(subL, PX, subY2);
-      ctx.fillText(subR, col2X, subY2);
-
-      drawHandBar(ctx, PX, barY2, colW, 10, d.todayPct, d.todayKcal);
-      drawHandBar(ctx, col2X, barY2, colW, 10, d.totalPct, d.totalKcal);
     }
+    /* 은은한 안쪽 음영 */
+    var inset = Math.max(14, Math.round(pw * 0.05));
+    var inTop = ctx.createLinearGradient(0, py, 0, py + inset);
+    inTop.addColorStop(0, 'rgba(0,0,0,.08)');
+    inTop.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = inTop;
+    ctx.fillRect(px, py, pw, inset);
+    var inBottom = ctx.createLinearGradient(0, py + ph - inset, 0, py + ph);
+    inBottom.addColorStop(0, 'rgba(0,0,0,0)');
+    inBottom.addColorStop(1, 'rgba(0,0,0,.06)');
+    ctx.fillStyle = inBottom;
+    ctx.fillRect(px, py + ph - inset, pw, inset);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(0,0,0,.07)';
+    ctx.lineWidth = 1.6;
+    roundPath(ctx, px + 0.8, py + 0.8, pw - 1.6, ph - 1.6, 4);
+    ctx.stroke();
 
-    /* 최하단 — 아주 작은 브랜드 메모 */
-    var footY = 1258;
-    ctx.textBaseline = 'middle';
-    drawSpoonMark(ctx, PX + 12, footY - 2, 26, '#B4592A');
-    ctx.font = handFont(38);
-    ctx.fillStyle = '#9A8E80';
-    ctx.textAlign = 'left';
-    ctx.fillText('숟가락 칼로리', PX + 38, footY);
-    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
+  /* ===== 사진 2장 — 살짝 반대 각도로 어긋나 겹친 두 장 ===== */
+  function drawCollageTwo(ctx, imgs) {
+    drawPolaroidPrint(ctx, imgs[0] || null, 352, 446, 566, -4, { pad: 32, bottom: 128 });
+    drawPolaroidPrint(ctx, imgs[1] || null, 728, 462, 566, 3.5, { pad: 32, bottom: 128 });
+  }
+
+  /* ===== 사진 3장 — 부채꼴처럼 살짝씩 겹쳐진 미니 폴라로이드 ===== */
+  function drawCollageThree(ctx, imgs) {
+    drawPolaroidPrint(ctx, imgs[0] || null, 300, 462, 474, -5, { pad: 29, bottom: 116 });
+    drawPolaroidPrint(ctx, imgs[1] || null, 552, 400, 474, 2.5, { pad: 29, bottom: 116 });
+    drawPolaroidPrint(ctx, imgs[2] || null, 792, 470, 474, 4.5, { pad: 29, bottom: 116 });
+  }
+
+  /* ===== 사진 4장 — 2×2로 자연스럽게 포개진 콜라주 ===== */
+  function drawCollageFour(ctx, imgs) {
+    drawPolaroidPrint(ctx, imgs[0] || null, 332, 304, 392, -4.5, { pad: 25, bottom: 96 });
+    drawPolaroidPrint(ctx, imgs[1] || null, 742, 332, 392, 3.5, { pad: 25, bottom: 96 });
+    drawPolaroidPrint(ctx, imgs[2] || null, 320, 634, 392, 3, { pad: 25, bottom: 96 });
+    drawPolaroidPrint(ctx, imgs[3] || null, 750, 618, 392, -4, { pad: 25, bottom: 96 });
+  }
+
+  function drawChallengeCard(cv, d, imgs) {
+    var ctx = cv.getContext('2d');
+    if (!ctx || !d) return;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, CARD_W, CARD_H);
+
+    drawCardBackground(ctx);
+
+    var photos = d.photos || [];
+    var list = (imgs || []).slice();
+    while (list.length < photos.length) list.push(null);
+
+    if (photos.length <= 1) {
+      drawClassicSingle(ctx, list[0] || null, d);
+    } else {
+      if (photos.length === 2) drawCollageTwo(ctx, list);
+      else if (photos.length === 3) drawCollageThree(ctx, list);
+      else drawCollageFour(ctx, list);
+      drawCardMemo(ctx, d, 84, CARD_W - 168, {
+        meta: 978, main: 1094, stat: 1188, sub: 1242, bar1: 1226, barN: 1258, foot: 1306
+      });
+    }
 
     /* 공유용 PNG 미리 만들어 두기 */
     card.blob = null;
@@ -2425,11 +2713,21 @@
 
   function renderChallengeCard() {
     var cv = $('#cardCanvas');
-    if (!cv || !analysis) return Promise.resolve();
+    if (!cv) return Promise.resolve();
     var token = ++card.token;
     var d = cardData();
-    var photoReady = loadImage(d.photo).then(function (img) { return img; }, function () { return null; });
-    return Promise.all([photoReady, ensureCardFonts(cardFontSample(d))]).then(function (res) {
+    var ctx = cv.getContext('2d');
+    if (!d) {
+      if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, CARD_W, CARD_H); }
+      return Promise.resolve();
+    }
+    var srcsReady = Promise.all(d.photos.map(cardItemPhoto)).then(function (srcs) {
+      return Promise.all(srcs.map(function (src) {
+        if (!src) return Promise.resolve(null);
+        return loadImage(src).then(function (img) { return img; }, function () { return null; });
+      }));
+    });
+    return Promise.all([srcsReady, ensureCardFonts(cardFontSample(d))]).then(function (res) {
       if (token === card.token) drawChallengeCard(cv, d, res[0]);
     });
   }
@@ -2443,8 +2741,12 @@
     }
   }
 
-  function openCardModal() {
-    if (!analysis) return;
+  function openCardModal(fromToday) {
+    card.fromToday = !!fromToday;
+    if (!cardData()) {
+      toast('오늘 기록이 없어요. 먼저 한 끼를 식단에 담아 주세요.');
+      return;
+    }
     card.day = cardDayNumber();
     $('#cardDay').value = String(card.day);
     $('#cardModal').hidden = false;
@@ -2570,9 +2872,11 @@
   }
 
   function entryTemplate(e) {
-    var thumb = e.thumb
-      ? '<img class="thumb" src="' + e.thumb + '" alt="">'
-      : '<div class="thumb ph">' + esc(e.emoji || '🍽️') + '</div>';
+    var thumb = e.hasPhoto
+      ? '<img class="thumb" data-photo-id="' + esc(e.id) + '" data-emoji="' + esc(e.emoji || '🍽️') + '"' + (e.thumb ? ' src="' + e.thumb + '"' : '') + ' alt="">'
+      : (e.thumb
+        ? '<img class="thumb" src="' + e.thumb + '" alt="">'
+        : '<div class="thumb ph">' + esc(e.emoji || '🍽️') + '</div>');
     var bowl = BOWLS[e.bowl] ? BOWLS[e.bowl].name : '중';
     var fill = FILLS[e.fill] ? FILLS[e.fill].name : '보통';
     var ref = REFS[e.ref] ? REFS[e.ref].short : '숟가락';
@@ -2622,6 +2926,20 @@
       ? '<div class="insight"><span>💡</span><span>숟가락 보정 덕분에 일반 앱 1인분 기준보다 <b>' + won(saved) + 'kcal</b> 적게 기록했어요.</span></div>'
       : '';
 
+    /* 최근 7일(챌린지 기간) 누적 섭취 % 요약 */
+    var week = recentWeekSummary();
+    var weekHtml = '<div class="card week-card">' +
+      '<div class="card-title">최근 7일 누적 <span class="card-sub">하루 목표 ' + won(goal) + 'kcal × 7일</span></div>' +
+      '<div class="week-top"><b>' + cardPctText(week.total, week.target) + '</b><span>' + won(week.total) + ' / ' + won(week.target) + ' kcal</span></div>' +
+      '<div class="week-bars">' + week.days.map(function (dd) {
+        var h = dd.kcal > 0 ? Math.max(7, Math.min(100, dd.kcal / goal * 100)) : 0;
+        return '<div class="week-col' + (dd.today ? ' today' : '') + '">' +
+          '<div class="week-track"><div class="week-fill' + (dd.kcal > goal ? ' over' : '') + '" style="height:' + h.toFixed(1) + '%"></div></div>' +
+          '<span class="week-day">' + dd.label + '</span>' +
+          '<span class="week-pct">' + (dd.kcal > 0 ? cardPctText(dd.kcal, goal) : '-') + '</span>' +
+          '</div>';
+      }).join('') + '</div></div>';
+
     $('#viewToday').innerHTML = '' +
       '<div class="page-head"><h2>오늘의 식단</h2><span>' + dateLabel + '</span></div>' +
       '<div class="card ring-card">' +
@@ -2634,9 +2952,58 @@
           '<button class="link" type="button" data-act="go-settings">목표 바꾸기</button>' +
         '</div>' +
       '</div>' +
+      '<button class="btn insta block today-card-btn' + (list.length ? '' : ' is-off') + '" type="button" data-act="make-card-today">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="3.2" width="17.6" height="17.6" rx="5.2"/><circle cx="12" cy="12" r="4.1"/><circle cx="17.2" cy="6.9" r="1.05" fill="currentColor" stroke="none"/></svg>' +
+        '오늘 챌린지 카드 만들기' +
+      '</button>' +
       insight +
+      weekHtml +
       entriesHtml +
-      (list.length ? '<p class="micro" style="text-align:center;margin-top:14px">기록은 이 브라우저에만 저장돼요.</p>' : '');
+      (list.length ? '<p class="micro" style="text-align:center;margin-top:14px">기록과 사진은 이 브라우저에만 저장돼요.</p>' : '');
+
+    hydrateTodayThumbs();
+  }
+
+  /* 최근 7일(오늘 포함) 날짜별 섭취 칼로리와 누적 */
+  function recentWeekSummary() {
+    var now = new Date();
+    var days = [];
+    var total = 0;
+    var wd = ['일', '월', '화', '수', '목', '금', '토'];
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      var start = d.getTime();
+      var end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+      var kcal = 0;
+      (state.entries || []).forEach(function (e) {
+        var t = e.at || 0;
+        if (t >= start && t < end) kcal += (e.kcal || 0);
+      });
+      total += kcal;
+      days.push({ kcal: kcal, label: wd[d.getDay()], today: i === 0 });
+    }
+    return { days: days, total: total, target: (Number(state.goal) || DEFAULT_GOAL) * 7 };
+  }
+
+  /* 오늘 목록의 썸네일 — IndexedDB에 보관한 음식 사진을 불러와 끼니 옆에 작게 보여 준다 */
+  function hydrateTodayThumbs() {
+    $$('#viewToday img.thumb[data-photo-id]').forEach(function (img) {
+      var id = img.getAttribute('data-photo-id');
+      var emoji = img.getAttribute('data-emoji') || '🍽️';
+      var apply = function (src) {
+        if (src) { img.src = src; return; }
+        if (img.getAttribute('src')) return;
+        var ph = document.createElement('div');
+        ph.className = 'thumb ph';
+        ph.textContent = emoji;
+        if (img.parentNode) img.parentNode.replaceChild(ph, img);
+      };
+      if (cardPhotoCache[id]) { apply(cardPhotoCache[id]); return; }
+      photoStore.get(id).then(function (p) {
+        if (p) cardPhotoCache[id] = p;
+        apply(p || img.getAttribute('src') || '');
+      }, function () { apply(img.getAttribute('src') || ''); });
+    });
   }
 
   async function addCurrentToToday() {
@@ -2648,8 +3015,20 @@
     var thumb = '';
     try { thumb = await makeThumb(a.photo); } catch (e) { thumb = ''; }
 
+    var id = uid();
+    var hasPhoto = false;
+    if (a.photo) {
+      try {
+        var storeSrc = await resizeDataURL(a.photo, 900, 0.8);
+        if (storeSrc) {
+          hasPhoto = await photoStore.set(id, storeSrc);
+          if (hasPhoto) cardPhotoCache[id] = storeSrc;
+        }
+      } catch (e) { hasPhoto = false; }
+    }
+
     var entry = {
-      id: uid(),
+      id: id,
       name: a.name,
       emoji: a.emoji || '🍽️',
       kcal: p.kcal,
@@ -2663,11 +3042,14 @@
       source: a.source,
       appEst: Math.round(a.appEst || p.kcal),
       thumb: thumb,
+      hasPhoto: hasPhoto,
       at: Date.now()
     };
     state.entries.unshift(entry);
     a.entryId = entry.id; /* 챌린지 카드가 오늘 합계에 같은 음식을 두 번 더하지 않도록 */
+    var dropped = state.entries.slice(80);
     state.entries = state.entries.slice(0, 80);
+    dropped.forEach(function (e) { if (e.hasPhoto) { delete cardPhotoCache[e.id]; photoStore.del(e.id); } });
     saveState();
     switchView('today');
     toast(a.name + ' ' + won(p.kcal) + 'kcal를 오늘 식단에 담았어요');
@@ -2715,7 +3097,7 @@
         : { cls: 'warn', text: '키 저장됨 · 지금은 데모 모드' };
 
     $('#viewSettings').innerHTML = '' +
-      '<div class="page-head"><h2>설정</h2><span>v0.6 · Gemini</span></div>' +
+      '<div class="page-head"><h2>설정</h2><span>v0.7 · Gemini</span></div>' +
 
       calcCardHtml() +
 
@@ -2804,7 +3186,7 @@
       '<div class="card">' +
         '<div class="card-title">이 앱에 대해</div>' +
         '<div class="about">' +
-          '<b>숟가락 칼로리 v0.6</b> — 사진 속 기준 물체(숟가락 4cm · 젓가락 21cm · 카드 8.5cm)로 그릇 지름을 추정하고, 담긴 양을 보정해 칼로리를 계산하는 프로토타입이에요. 사진 분석은 Google Gemini(무료 티어) 또는 OpenAI 중 고른 제공자로 동작해요.<br><br>' +
+          '<b>숟가락 칼로리 v0.7</b> — 사진 속 기준 물체(숟가락 4cm · 젓가락 21cm · 카드 8.5cm)로 그릇 지름을 추정하고, 담긴 양을 보정해 칼로리를 계산하는 프로토타입이에요. 사진 분석은 Google Gemini(무료 티어) 또는 OpenAI 중 고른 제공자로 동작해요.<br><br>' +
           '<b>한계</b> · 사진 한 장으로 그릇 깊이와 음식 높이를 정확히 알 수는 없어서, 양 보정 버튼으로 한 번 맞춰 주는 방식이에요. 계산값은 참고용이며 의료·영양 처방이 아닙니다.' +
         '</div>' +
       '</div>';
@@ -3034,7 +3416,10 @@
         switchView('analyze');
         break;
       case 'make-card':
-        openCardModal();
+        openCardModal(false);
+        break;
+      case 'make-card-today':
+        openCardModal(true);
         break;
       case 'card-close':
         closeCardModal();
@@ -3122,9 +3507,19 @@
     var removed = state.entries.splice(idx, 1)[0];
     saveState();
     renderToday();
+    var undone = false;
+    var keptPhoto = null;
+    photoStore.get(id).then(function (p) {
+      keptPhoto = p;
+      if (undone) return null;
+      delete cardPhotoCache[id];
+      return photoStore.del(id);
+    });
     toast(removed.name + ' 기록을 지웠어요', '실행 취소', function () {
+      undone = true;
       state.entries.splice(Math.min(idx, state.entries.length), 0, removed);
       saveState();
+      if (keptPhoto) { cardPhotoCache[id] = keptPhoto; photoStore.set(id, keptPhoto); }
       if (currentView === 'today') renderToday();
     });
   }
@@ -3134,7 +3529,9 @@
     var keep = state.entries.filter(function (e) { return (e.at || 0) < start; });
     if (keep.length === state.entries.length) { toast('지울 기록이 없어요.'); return; }
     if (!window.confirm('오늘 기록을 모두 지울까요?')) return;
+    var removed = state.entries.filter(function (e) { return (e.at || 0) >= start; });
     state.entries = keep;
+    removed.forEach(function (e) { if (e.hasPhoto) { delete cardPhotoCache[e.id]; photoStore.del(e.id); } });
     saveState();
     renderSettings();
     toast('오늘 기록을 지웠어요.');
@@ -3150,6 +3547,8 @@
     state.goal = DEFAULT_GOAL;
     state.body = defaultBody();
     storage.remove(STORAGE_KEY);
+    cardPhotoCache = {};
+    photoStore.clear();
     renderSettings();
     toast('모두 지웠어요. 처음 상태로 돌아왔습니다.');
   }
