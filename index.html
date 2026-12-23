@@ -520,6 +520,31 @@
   .week-day{ font-size:9.5px; font-weight:800; color:var(--ink3); }
   .week-col.today .week-day{ color:var(--accent-deep); }
   .week-pct{ font-size:9px; font-weight:700; color:var(--ink3); font-variant-numeric:tabular-nums; }
+  /* ---------- 사진 깜빡! (평균 한 끼) ---------- */
+  .btn.missed-btn{
+    background:#FFF9F0; color:#8E5A34; border:1.4px dashed #E6C6A2; padding:11px 14px;
+    font-size:12.5px; border-radius:13px; margin:0 0 12px; box-shadow:0 4px 12px rgba(120,80,30,.05);
+  }
+  .btn.missed-btn .mb-ico{ font-size:14px; line-height:1; }
+  .missed-link{
+    display:flex; align-items:center; justify-content:center; gap:5px; width:100%; margin-top:10px;
+    padding:10px 12px; border:1.2px dashed #EAD3B8; border-radius:12px; background:#FFF9F1;
+    color:#9C6438; font-size:11.5px; font-weight:800; letter-spacing:-.25px; cursor:pointer;
+    transition:background .15s, border-color .15s;
+  }
+  .missed-link:hover, .missed-link:focus-visible{ background:#FFF3E4; border-color:#DFB88E; outline:none; }
+  .missed-link b{ color:#B85627; font-weight:900; }
+  .thumb.missed{
+    position:relative; background:linear-gradient(155deg,#FFF9EC,#F5E6CC);
+    border:1px dashed #DDBB92; display:grid; place-items:center; overflow:hidden;
+  }
+  .thumb.missed .missed-ico{ font-size:18px; line-height:1; transform:translateY(-4px); }
+  .thumb.missed .missed-tag{
+    position:absolute; left:50%; bottom:3px; transform:translateX(-50%);
+    font-size:7.5px; font-weight:900; letter-spacing:-.2px; color:#B85627; background:#fff;
+    border:1px solid #EFD2B2; border-radius:999px; padding:1px 4px; line-height:1.2; white-space:nowrap;
+  }
+  .e-src.missed{ color:#B85627; background:#FFF0E0; }
   /* ---------- toast ---------- */
   .toast{
     position:absolute; left:50%; bottom:calc(84px + env(safe-area-inset-bottom));
@@ -590,6 +615,7 @@
             <button class="btn line" id="btnAlbum" type="button">앨범에서 고르기</button>
             <button class="btn ghost" id="btnSample" type="button">예시로 체험하기</button>
           </div>
+          <button class="missed-link" type="button" data-act="add-missed">사진을 못 찍었나요? <b>평균 한 끼로 바로 기록 →</b></button>
           <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden>
           <input type="file" id="fileAlbum" accept="image/*" hidden>
           <div class="mode-line" id="modeLine">
@@ -2030,7 +2056,8 @@
 
   /* ============================================================
      인스타 챌린지 카드 (canvas 1080×1350, 피드 4:5)
-     v0.7 — 오늘 식단 사진을 IndexedDB에서 되살려 겹쳐진 폴라로이드 콜라주로 그린다
+     v0.8 — 오늘 식단 사진을 IndexedDB에서 되살려 겹쳐진 폴라로이드 콜라주로 그리고,
+     사진을 못 찍은 끼니는 손글씨 '사진 깜빡!' 메모 폴라로이드로 그린다
      ============================================================ */
   var CARD_W = 1080, CARD_H = 1350;
   var CARD_FONT = '"Pretendard","Pretendard Variable","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif';
@@ -2068,6 +2095,7 @@
       '1일차 섭취 오늘 누적', dayTxt,
       '#내숟가락챌린지 · 숟가락 칼로리 Day kcal',
       '0123456789.,%()/-·외 끼',
+      '사진 깜빡! 약 아침 점심 저녁 한 끼',
       won(d.target), won(d.totalKcal), won(d.totalTarget),
       d.todayPctText, d.totalPctText,
       (d.items || []).map(function (it) { return it.name; }).join(' ')
@@ -2138,16 +2166,17 @@
     var items = todayEntries().slice().reverse().map(function (e) {
       return {
         id: e.id, name: e.name, kcal: e.kcal || 0, pending: false,
-        hasPhoto: !!e.hasPhoto, thumb: e.thumb || '', src: e.thumb || ''
+        hasPhoto: !!e.hasPhoto, thumb: e.thumb || '', src: e.thumb || '',
+        missed: isMissedEntry(e)
       };
     });
     if (!card.fromToday && analysis) {
       var p = computePortion(analysis);
       var pending = cardPendingKcal(analysis, p);
       if (pending > 0 && analysis.photo) {
-        items.push({ id: '', name: analysis.name, kcal: p.kcal, pending: true, hasPhoto: false, thumb: '', src: analysis.photo });
+        items.push({ id: '', name: analysis.name, kcal: p.kcal, pending: true, hasPhoto: false, thumb: '', src: analysis.photo, missed: false });
       } else if (pending > 0) {
-        items.push({ id: '', name: analysis.name, kcal: p.kcal, pending: true, hasPhoto: false, thumb: '', src: '' });
+        items.push({ id: '', name: analysis.name, kcal: p.kcal, pending: true, hasPhoto: false, thumb: '', src: '', missed: false });
       }
     }
     return items;
@@ -2156,6 +2185,7 @@
   /* 항목의 사진 data URL — IndexedDB에 있으면 그것을, 없으면 기록의 작은 썸네일을 쓴다 */
   function cardItemPhoto(it) {
     if (!it) return Promise.resolve('');
+    if (it.missed) return Promise.resolve(''); /* 사진 깜빡! — 사진 대신 메모 폴라로이드 */
     if (!it.id) return Promise.resolve(it.src || '');
     if (it.hasPhoto) {
       if (cardPhotoCache[it.id]) return Promise.resolve(cardPhotoCache[it.id]);
@@ -2187,7 +2217,7 @@
     var totalKcal = cardIntakeOverDays(day, pending);
     var totalTarget = target * day;
     var now = new Date();
-    var photos = items.filter(function (it) { return it.pending || it.hasPhoto || it.thumb; });
+    var photos = items.slice(); /* 사진이 없는 끼니(사진 깜빡!)도 메모 폴라로이드로 함께 그린다 */
     if (photos.length > 4) photos = photos.slice(photos.length - 4); /* 5장 이상이면 최신 4장만 깔끔하게 */
     return {
       items: items,
@@ -2504,7 +2534,7 @@
   }
 
   /* ===== 사진 1장 — 기존 클래식 단일 폴라로이드 프레임 ===== */
-  function drawClassicSingle(ctx, img, d) {
+  function drawClassicSingle(ctx, img, d, memo) {
     var FX = 56, FY = 50, FW = CARD_W - 112, FH = CARD_H - 100; /* 968 × 1250 */
     var PAD = 46;
     var PX = FX + PAD, PY = FY + PAD, PW = FW - PAD * 2, PH = 758; /* 876 × 758, 아래 여백 넉넉 */
@@ -2538,52 +2568,181 @@
     ctx.stroke();
 
     /* ===== 사진 — 모서리 살짝만 둥글게, 은은한 안쪽 음영, 사진 위 글자·배지 없음 ===== */
+    /* 사진 깜빡!(또는 사진 데이터 없음)이면 사진 대신 손글씨 메모지로 그린다 */
     var PR = 6;
-    ctx.save();
-    roundPath(ctx, PX, PY, PW, PH, PR);
-    ctx.clip();
-    ctx.fillStyle = '#E7DFD2';
-    ctx.fillRect(PX, PY, PW, PH);
-    if (img) {
-      var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-      if (iw && ih) {
-        var scale = Math.max(PW / iw, PH / ih);
-        var sw = PW / scale, sh = PH / scale;
-        var sx = (iw - sw) / 2, sy = (ih - sh) / 2;
-        ctx.drawImage(img, sx, sy, sw, sh, PX, PY, PW, PH);
+    if (memo) {
+      drawMemoPaper(ctx, PX, PY, PW, PH, memo);
+      ctx.strokeStyle = 'rgba(150,128,100,.20)';
+      ctx.lineWidth = 2;
+      roundPath(ctx, PX + 1, PY + 1, PW - 2, PH - 2, PR);
+      ctx.stroke();
+    } else {
+      ctx.save();
+      roundPath(ctx, PX, PY, PW, PH, PR);
+      ctx.clip();
+      ctx.fillStyle = '#E7DFD2';
+      ctx.fillRect(PX, PY, PW, PH);
+      if (img) {
+        var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+        if (iw && ih) {
+          var scale = Math.max(PW / iw, PH / ih);
+          var sw = PW / scale, sh = PH / scale;
+          var sx = (iw - sw) / 2, sy = (ih - sh) / 2;
+          ctx.drawImage(img, sx, sy, sw, sh, PX, PY, PW, PH);
+        }
       }
+      /* 인화지 안쪽 음영 */
+      var inset = 30;
+      var inTop = ctx.createLinearGradient(0, PY, 0, PY + inset);
+      inTop.addColorStop(0, 'rgba(0,0,0,.09)');
+      inTop.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = inTop;
+      ctx.fillRect(PX, PY, PW, inset);
+      var inBottom = ctx.createLinearGradient(0, PY + PH - inset, 0, PY + PH);
+      inBottom.addColorStop(0, 'rgba(0,0,0,0)');
+      inBottom.addColorStop(1, 'rgba(0,0,0,.06)');
+      ctx.fillStyle = inBottom;
+      ctx.fillRect(PX, PY + PH - inset, PW, inset);
+      var inLeft = ctx.createLinearGradient(PX, 0, PX + inset, 0);
+      inLeft.addColorStop(0, 'rgba(0,0,0,.06)');
+      inLeft.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = inLeft;
+      ctx.fillRect(PX, PY, inset, PH);
+      var inRight = ctx.createLinearGradient(PX + PW - inset, 0, PX + PW, 0);
+      inRight.addColorStop(0, 'rgba(0,0,0,0)');
+      inRight.addColorStop(1, 'rgba(0,0,0,.06)');
+      ctx.fillStyle = inRight;
+      ctx.fillRect(PX + PW - inset, PY, inset, PH);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(0,0,0,.07)';
+      ctx.lineWidth = 2;
+      roundPath(ctx, PX + 1, PY + 1, PW - 2, PH - 2, PR);
+      ctx.stroke();
     }
-    /* 인화지 안쪽 음영 */
-    var inset = 30;
-    var inTop = ctx.createLinearGradient(0, PY, 0, PY + inset);
-    inTop.addColorStop(0, 'rgba(0,0,0,.09)');
-    inTop.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = inTop;
-    ctx.fillRect(PX, PY, PW, inset);
-    var inBottom = ctx.createLinearGradient(0, PY + PH - inset, 0, PY + PH);
-    inBottom.addColorStop(0, 'rgba(0,0,0,0)');
-    inBottom.addColorStop(1, 'rgba(0,0,0,.06)');
-    ctx.fillStyle = inBottom;
-    ctx.fillRect(PX, PY + PH - inset, PW, inset);
-    var inLeft = ctx.createLinearGradient(PX, 0, PX + inset, 0);
-    inLeft.addColorStop(0, 'rgba(0,0,0,.06)');
-    inLeft.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = inLeft;
-    ctx.fillRect(PX, PY, inset, PH);
-    var inRight = ctx.createLinearGradient(PX + PW - inset, 0, PX + PW, 0);
-    inRight.addColorStop(0, 'rgba(0,0,0,0)');
-    inRight.addColorStop(1, 'rgba(0,0,0,.06)');
-    ctx.fillStyle = inRight;
-    ctx.fillRect(PX + PW - inset, PY, inset, PH);
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(0,0,0,.07)';
-    ctx.lineWidth = 2;
-    roundPath(ctx, PX + 1, PY + 1, PW - 2, PH - 2, PR);
-    ctx.stroke();
 
     drawCardMemo(ctx, d, PX, PW, {
       meta: 910, main: 1026, stat: 1124, sub: 1176, bar1: 1160, barN: 1194, foot: 1258
     });
+  }
+
+  /* ===== 사진 깜빡! 손글씨 메모지 — 따뜻한 크림 모눈 메모지 + 손그림 테두리 + 마스킹테이프 + 숟가락 선화 ===== */
+  function drawMemoPaper(ctx, x, y, w, h, memo) {
+    var rad = Math.min(6, w * 0.03);
+    var seed = 31;
+    var rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    var short = Math.min(w, h);
+
+    ctx.save();
+    roundPath(ctx, x, y, w, h, rad);
+    ctx.clip();
+
+    /* 크림빛 메모지 바탕 */
+    var bg = ctx.createLinearGradient(x, y, x + w, y + h);
+    bg.addColorStop(0, '#FCF6E8');
+    bg.addColorStop(0.55, '#F8EEDB');
+    bg.addColorStop(1, '#F2E4CB');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    /* 린넨 결 — 아주 옅은 점 */
+    var dots = Math.round(w * h / 900);
+    for (var i = 0; i < dots; i++) {
+      var dx = x + rnd() * w, dy = y + rnd() * h;
+      ctx.fillStyle = (i % 2 ? 'rgba(255,255,255,.22)' : 'rgba(150,112,70,.05)');
+      ctx.fillRect(dx, dy, 1.6, 1.6);
+    }
+
+    /* 연한 모눈 — 가로·세로 얇은 선 */
+    var cell = Math.max(16, Math.round(short / 12));
+    ctx.strokeStyle = 'rgba(190,156,112,.22)';
+    ctx.lineWidth = Math.max(1, w * 0.0022);
+    ctx.beginPath();
+    for (var gx = x + cell; gx < x + w - 1; gx += cell) { ctx.moveTo(gx, y); ctx.lineTo(gx, y + h); }
+    for (var gy = y + cell; gy < y + h - 1; gy += cell) { ctx.moveTo(x, gy); ctx.lineTo(x + w, gy); }
+    ctx.stroke();
+
+    /* 안쪽 손그림 얇은 테두리 — 살짝 두 번 그어 삐뚤빼뚤한 펜 느낌 */
+    var inset = Math.max(10, Math.round(short * 0.055));
+    var bw = w - inset * 2, bh = h - inset * 2;
+    var lineW = Math.max(2, short * 0.0062);
+    ctx.strokeStyle = 'rgba(184,86,39,.34)';
+    ctx.lineWidth = lineW;
+    ctx.lineJoin = 'round';
+    roundPath(ctx, x + inset, y + inset, bw, bh, Math.max(6, short * 0.035));
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(184,86,39,.13)';
+    ctx.lineWidth = lineW * 0.8;
+    roundPath(ctx, x + inset + lineW * 0.9, y + inset + lineW * 1.1, bw - lineW * 1.7, bh - lineW * 1.9, Math.max(6, short * 0.032));
+    ctx.stroke();
+
+    ctx.restore();
+
+    /* 마스킹테이프 — 메모지 위쪽 가운데에 살짝 비스듬히 붙인 한 조각 */
+    var tapeW = w * 0.30, tapeH = Math.max(12, short * 0.062);
+    ctx.save();
+    ctx.translate(x + w / 2, y + short * 0.012);
+    ctx.rotate(-3.2 * Math.PI / 180);
+    ctx.shadowColor = 'rgba(80,52,24,.16)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = 'rgba(233,196,146,.84)';
+    roundPath(ctx, -tapeW / 2, -tapeH / 2, tapeW, tapeH, 2);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = 'rgba(255,255,255,.22)';
+    ctx.fillRect(-tapeW / 2 + 2, -tapeH / 2 + 2, tapeW - 4, Math.max(2, tapeH * 0.22));
+    ctx.strokeStyle = 'rgba(150,100,50,.16)';
+    ctx.lineWidth = 1;
+    roundPath(ctx, -tapeW / 2, -tapeH / 2, tapeW, tapeH, 2);
+    ctx.stroke();
+    ctx.restore();
+
+    /* 작은 숟가락 선화 포인트 — 글자와 겹치지 않도록 넉넉한 클래식 메모지에서만 */
+    if (short >= 600) {
+      var spoonSize = short * 0.15;
+      drawSpoonMark(ctx, x + w - inset - spoonSize * 0.9, y + h - inset - spoonSize * 0.9, spoonSize, 'rgba(184,86,39,.40)');
+    }
+
+    /* 손글씨 — 사진 깜빡! / 끼니 이름 / 약 N kcal */
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    var maxW = w * 0.82;
+    var fitSize = function (text, size, minSize) {
+      ctx.font = handFont(size);
+      while (size > minSize && ctx.measureText(text).width > maxW) { size -= 2; ctx.font = handFont(size); }
+      return size;
+    };
+    var cx = x + w / 2, cy = y + h / 2;
+
+    var titleText = '사진 깜빡!';
+    var titleSize = fitSize(titleText, Math.round(short * 0.235), 22);
+    var titleY = cy - h * 0.10;
+    ctx.font = handFont(titleSize);
+    ctx.fillStyle = '#C0592A';
+    ctx.fillText(titleText, cx, titleY);
+    var tw = ctx.measureText(titleText).width;
+    /* 손으로 밑줄 하나 */
+    ctx.strokeStyle = 'rgba(184,86,39,.36)';
+    ctx.lineWidth = Math.max(3, short * 0.008);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - tw / 2 + 4, titleY + titleSize * 0.16);
+    ctx.quadraticCurveTo(cx, titleY + titleSize * 0.23, cx + tw / 2 - 4, titleY + titleSize * 0.14);
+    ctx.stroke();
+
+    var nameText = (memo && memo.name) || '한 끼';
+    var nameSize = fitSize(nameText, Math.round(short * 0.135), 18);
+    ctx.font = handFont(nameSize);
+    ctx.fillStyle = '#3A2E24';
+    ctx.fillText(nameText, cx, cy + h * 0.13);
+
+    var kcalText = '약 ' + won((memo && memo.kcal) || 0) + ' kcal';
+    var kcalSize = fitSize(kcalText, Math.round(short * 0.155), 18);
+    ctx.font = handFont(kcalSize);
+    ctx.fillStyle = '#B85627';
+    ctx.fillText(kcalText, cx, cy + h * 0.315);
+    ctx.restore();
   }
 
   /* ===== 겹쳐진 폴라로이드 인화지 한 장 — 흰 테두리 + 부드러운 그림자 + 정사각 사진 ===== */
@@ -2625,61 +2784,72 @@
     roundPath(ctx, -w / 2 + 1, -h / 2 + 1, w - 2, h - 2, 6);
     ctx.stroke();
 
-    /* 사진 — 사진 위 글자·배지 없음 */
+    /* 사진 — 사진 위 글자·배지 없음 / 사진 깜빡!이면 손글씨 메모지 */
     var px = -pw / 2, py = -h / 2 + pad;
-    ctx.save();
-    roundPath(ctx, px, py, pw, ph, 4);
-    ctx.clip();
-    ctx.fillStyle = '#E7DFD2';
-    ctx.fillRect(px, py, pw, ph);
-    if (img) {
-      var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-      if (iw && ih) {
-        var scale = Math.max(pw / iw, ph / ih);
-        var sw = pw / scale, sh = ph / scale;
-        ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, px, py, pw, ph);
+    if (opt.memo) {
+      drawMemoPaper(ctx, px, py, pw, ph, opt.memo);
+      ctx.strokeStyle = 'rgba(150,128,100,.20)';
+      ctx.lineWidth = 1.6;
+      roundPath(ctx, px + 0.8, py + 0.8, pw - 1.6, ph - 1.6, 4);
+      ctx.stroke();
+    } else {
+      ctx.save();
+      roundPath(ctx, px, py, pw, ph, 4);
+      ctx.clip();
+      ctx.fillStyle = '#E7DFD2';
+      ctx.fillRect(px, py, pw, ph);
+      if (img) {
+        var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+        if (iw && ih) {
+          var scale = Math.max(pw / iw, ph / ih);
+          var sw = pw / scale, sh = ph / scale;
+          ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, px, py, pw, ph);
+        }
       }
+      /* 은은한 안쪽 음영 */
+      var inset = Math.max(14, Math.round(pw * 0.05));
+      var inTop = ctx.createLinearGradient(0, py, 0, py + inset);
+      inTop.addColorStop(0, 'rgba(0,0,0,.08)');
+      inTop.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = inTop;
+      ctx.fillRect(px, py, pw, inset);
+      var inBottom = ctx.createLinearGradient(0, py + ph - inset, 0, py + ph);
+      inBottom.addColorStop(0, 'rgba(0,0,0,0)');
+      inBottom.addColorStop(1, 'rgba(0,0,0,.06)');
+      ctx.fillStyle = inBottom;
+      ctx.fillRect(px, py + ph - inset, pw, inset);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(0,0,0,.07)';
+      ctx.lineWidth = 1.6;
+      roundPath(ctx, px + 0.8, py + 0.8, pw - 1.6, ph - 1.6, 4);
+      ctx.stroke();
     }
-    /* 은은한 안쪽 음영 */
-    var inset = Math.max(14, Math.round(pw * 0.05));
-    var inTop = ctx.createLinearGradient(0, py, 0, py + inset);
-    inTop.addColorStop(0, 'rgba(0,0,0,.08)');
-    inTop.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = inTop;
-    ctx.fillRect(px, py, pw, inset);
-    var inBottom = ctx.createLinearGradient(0, py + ph - inset, 0, py + ph);
-    inBottom.addColorStop(0, 'rgba(0,0,0,0)');
-    inBottom.addColorStop(1, 'rgba(0,0,0,.06)');
-    ctx.fillStyle = inBottom;
-    ctx.fillRect(px, py + ph - inset, pw, inset);
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(0,0,0,.07)';
-    ctx.lineWidth = 1.6;
-    roundPath(ctx, px + 0.8, py + 0.8, pw - 1.6, ph - 1.6, 4);
-    ctx.stroke();
 
     ctx.restore();
   }
 
   /* ===== 사진 2장 — 살짝 반대 각도로 어긋나 겹친 두 장 ===== */
-  function drawCollageTwo(ctx, imgs) {
-    drawPolaroidPrint(ctx, imgs[0] || null, 352, 446, 566, -4, { pad: 32, bottom: 128 });
-    drawPolaroidPrint(ctx, imgs[1] || null, 728, 462, 566, 3.5, { pad: 32, bottom: 128 });
+  function drawCollageTwo(ctx, imgs, memos) {
+    memos = memos || [];
+    drawPolaroidPrint(ctx, imgs[0] || null, 352, 446, 566, -4, { pad: 32, bottom: 128, memo: memos[0] || null });
+    drawPolaroidPrint(ctx, imgs[1] || null, 728, 462, 566, 3.5, { pad: 32, bottom: 128, memo: memos[1] || null });
   }
 
   /* ===== 사진 3장 — 부채꼴처럼 살짝씩 겹쳐진 미니 폴라로이드 ===== */
-  function drawCollageThree(ctx, imgs) {
-    drawPolaroidPrint(ctx, imgs[0] || null, 300, 462, 474, -5, { pad: 29, bottom: 116 });
-    drawPolaroidPrint(ctx, imgs[1] || null, 552, 400, 474, 2.5, { pad: 29, bottom: 116 });
-    drawPolaroidPrint(ctx, imgs[2] || null, 792, 470, 474, 4.5, { pad: 29, bottom: 116 });
+  function drawCollageThree(ctx, imgs, memos) {
+    memos = memos || [];
+    drawPolaroidPrint(ctx, imgs[0] || null, 300, 462, 474, -5, { pad: 29, bottom: 116, memo: memos[0] || null });
+    drawPolaroidPrint(ctx, imgs[1] || null, 552, 400, 474, 2.5, { pad: 29, bottom: 116, memo: memos[1] || null });
+    drawPolaroidPrint(ctx, imgs[2] || null, 792, 470, 474, 4.5, { pad: 29, bottom: 116, memo: memos[2] || null });
   }
 
   /* ===== 사진 4장 — 2×2로 자연스럽게 포개진 콜라주 ===== */
-  function drawCollageFour(ctx, imgs) {
-    drawPolaroidPrint(ctx, imgs[0] || null, 332, 304, 392, -4.5, { pad: 25, bottom: 96 });
-    drawPolaroidPrint(ctx, imgs[1] || null, 742, 332, 392, 3.5, { pad: 25, bottom: 96 });
-    drawPolaroidPrint(ctx, imgs[2] || null, 320, 634, 392, 3, { pad: 25, bottom: 96 });
-    drawPolaroidPrint(ctx, imgs[3] || null, 750, 618, 392, -4, { pad: 25, bottom: 96 });
+  function drawCollageFour(ctx, imgs, memos) {
+    memos = memos || [];
+    drawPolaroidPrint(ctx, imgs[0] || null, 332, 304, 392, -4.5, { pad: 25, bottom: 96, memo: memos[0] || null });
+    drawPolaroidPrint(ctx, imgs[1] || null, 742, 332, 392, 3.5, { pad: 25, bottom: 96, memo: memos[1] || null });
+    drawPolaroidPrint(ctx, imgs[2] || null, 320, 634, 392, 3, { pad: 25, bottom: 96, memo: memos[2] || null });
+    drawPolaroidPrint(ctx, imgs[3] || null, 750, 618, 392, -4, { pad: 25, bottom: 96, memo: memos[3] || null });
   }
 
   function drawChallengeCard(cv, d, imgs) {
@@ -2694,13 +2864,19 @@
     var photos = d.photos || [];
     var list = (imgs || []).slice();
     while (list.length < photos.length) list.push(null);
+    /* 사진이 없거나 '사진 깜빡!' 기록은 흐릿한 썸네일 대신 손글씨 메모 폴라로이드로 그린다 */
+    var memos = photos.map(function (p, i) {
+      if (!p) return null;
+      if (p.missed || !list[i]) return { name: p.name, kcal: p.kcal };
+      return null;
+    });
 
     if (photos.length <= 1) {
-      drawClassicSingle(ctx, list[0] || null, d);
+      drawClassicSingle(ctx, list[0] || null, d, memos[0] || null);
     } else {
-      if (photos.length === 2) drawCollageTwo(ctx, list);
-      else if (photos.length === 3) drawCollageThree(ctx, list);
-      else drawCollageFour(ctx, list);
+      if (photos.length === 2) drawCollageTwo(ctx, list, memos);
+      else if (photos.length === 3) drawCollageThree(ctx, list, memos);
+      else drawCollageFour(ctx, list, memos);
       drawCardMemo(ctx, d, 84, CARD_W - 168, {
         meta: 978, main: 1094, stat: 1188, sub: 1242, bar1: 1226, barN: 1258, foot: 1306
       });
@@ -2871,22 +3047,30 @@
     return state.entries.filter(function (e) { return (e.at || 0) >= start && (e.at || 0) <= Date.now() + 3600e3; });
   }
 
+  /* 사진을 못 찍어 '사진 깜빡!'으로 기록한 끼니인지 */
+  function isMissedEntry(e) { return !!(e && (e.missedPhoto || e.isMissedPhoto)); }
+
   function entryTemplate(e) {
-    var thumb = e.hasPhoto
-      ? '<img class="thumb" data-photo-id="' + esc(e.id) + '" data-emoji="' + esc(e.emoji || '🍽️') + '"' + (e.thumb ? ' src="' + e.thumb + '"' : '') + ' alt="">'
-      : (e.thumb
-        ? '<img class="thumb" src="' + e.thumb + '" alt="">'
-        : '<div class="thumb ph">' + esc(e.emoji || '🍽️') + '</div>');
+    var missed = isMissedEntry(e);
+    var thumb = missed
+      ? '<div class="thumb missed" aria-hidden="true"><span class="missed-ico">📝</span><span class="missed-tag">깜빡!</span></div>'
+      : (e.hasPhoto
+        ? '<img class="thumb" data-photo-id="' + esc(e.id) + '" data-emoji="' + esc(e.emoji || '🍽️') + '"' + (e.thumb ? ' src="' + e.thumb + '"' : '') + ' alt="">'
+        : (e.thumb
+          ? '<img class="thumb" src="' + e.thumb + '" alt="">'
+          : '<div class="thumb ph">' + esc(e.emoji || '🍽️') + '</div>'));
     var bowl = BOWLS[e.bowl] ? BOWLS[e.bowl].name : '중';
     var fill = FILLS[e.fill] ? FILLS[e.fill].name : '보통';
     var ref = REFS[e.ref] ? REFS[e.ref].short : '숟가락';
     var time = new Date(e.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    var chip = missed ? '<span class="e-src missed">깜빡!</span>' : '<span class="e-src">' + (e.source === 'ai' ? 'AI' : ref) + '</span>';
+    var meta = missed ? (time + ' · 평균 한 끼 · 사진 없음') : (time + ' · ' + won(e.weight || 0) + 'g · ' + fill + ' · ' + bowl + '형');
     return '' +
-      '<li class="entry">' +
+      '<li class="entry' + (missed ? ' is-missed' : '') + '">' +
         thumb +
         '<div class="e-main">' +
-          '<div class="e-name">' + esc(e.name) + '<span class="e-src">' + (e.source === 'ai' ? 'AI' : ref) + '</span></div>' +
-          '<div class="e-meta">' + time + ' · ' + won(e.weight || 0) + 'g · ' + fill + ' · ' + bowl + '형</div>' +
+          '<div class="e-name">' + esc(e.name) + chip + '</div>' +
+          '<div class="e-meta">' + meta + '</div>' +
         '</div>' +
         '<div class="e-kcal">' + won(e.kcal) + '<span>kcal</span></div>' +
         '<button class="e-del" type="button" data-act="del-entry" data-id="' + esc(e.id) + '" aria-label="' + esc(e.name) + ' 기록 삭제">×</button>' +
@@ -2956,6 +3140,9 @@
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="3.2" width="17.6" height="17.6" rx="5.2"/><circle cx="12" cy="12" r="4.1"/><circle cx="17.2" cy="6.9" r="1.05" fill="currentColor" stroke="none"/></svg>' +
         '오늘 챌린지 카드 만들기' +
       '</button>' +
+      '<button class="btn missed-btn block" type="button" data-act="add-missed">' +
+        '<span class="mb-ico" aria-hidden="true">📝</span>사진 깜빡! 평균 한 끼 추가' +
+      '</button>' +
       insight +
       weekHtml +
       entriesHtml +
@@ -3003,6 +3190,74 @@
         if (p) cardPhotoCache[id] = p;
         apply(p || img.getAttribute('src') || '');
       }, function () { apply(img.getAttribute('src') || ''); });
+    });
+  }
+
+  /* ============================================================
+     사진 깜빡! — 사진을 못 찍은 끼니를 평균 한 끼로 한 번에 기록
+     ============================================================ */
+  /* 시간대에 따라 자연스러운 끼니 이름 (05~10 아침 / 10~15 점심 / 15~21 저녁 / 그 외 한 끼) */
+  function missedMealName(d) {
+    var h = (d || new Date()).getHours();
+    if (h >= 5 && h < 10) return '아침 한 끼';
+    if (h >= 10 && h < 15) return '점심 한 끼';
+    if (h >= 15 && h < 21) return '저녁 한 끼';
+    return '한 끼';
+  }
+
+  /* 하루 목표의 1/3을 10kcal 단위로 반올림한 '평균 한 끼' + 열량 비율 50:20:30 탄단지 */
+  function missedMealPlan() {
+    var goal = clamp(Math.round(Number(state.goal) || DEFAULT_GOAL), 800, 5000);
+    var kcal = Math.max(100, Math.round(goal / 3 / 10) * 10);
+    var carbs = Math.round(kcal * 0.50 / 4 * 10) / 10;
+    var protein = Math.round(kcal * 0.20 / 4 * 10) / 10;
+    var fat = Math.round(kcal * 0.30 / 9 * 10) / 10;
+    var weight = Math.round((carbs + protein + fat) * 1.8 / 10) * 10;
+    return { kcal: kcal, carbs: carbs, protein: protein, fat: fat, weight: weight };
+  }
+
+  /* 버튼 한 번으로 오늘 식단에 바로 추가 — 메뉴 선택·사진 없이 바로 기록 */
+  function addMissedPhotoMeal() {
+    var now = new Date();
+    var name = missedMealName(now);
+    var plan = missedMealPlan();
+    var id = uid();
+    var entry = {
+      id: id,
+      name: name,
+      emoji: '📝',
+      kcal: plan.kcal,
+      weight: plan.weight,
+      carbs: plan.carbs,
+      protein: plan.protein,
+      fat: plan.fat,
+      ref: 'spoon',
+      bowl: 'medium',
+      fill: 'normal',
+      source: 'missed',
+      appEst: plan.kcal,
+      thumb: '',
+      hasPhoto: false,
+      missedPhoto: true,
+      isMissedPhoto: true,
+      at: now.getTime()
+    };
+    state.entries.unshift(entry);
+    var dropped = state.entries.slice(80);
+    state.entries = state.entries.slice(0, 80);
+    dropped.forEach(function (e) { if (e.hasPhoto) { delete cardPhotoCache[e.id]; photoStore.del(e.id); } });
+    saveState();
+    if (currentView === 'today') renderToday(); else switchView('today');
+    toast(name + ' ' + won(plan.kcal) + 'kcal를 사진 깜빡!으로 담았어요', '실행 취소', function () {
+      var idx = -1;
+      for (var i = 0; i < state.entries.length; i++) {
+        if (state.entries[i].id === id) { idx = i; break; }
+      }
+      if (idx < 0) return;
+      state.entries.splice(idx, 1);
+      saveState();
+      if (currentView === 'today') renderToday();
+      toast(name + ' 기록을 되돌렸어요');
     });
   }
 
@@ -3097,7 +3352,7 @@
         : { cls: 'warn', text: '키 저장됨 · 지금은 데모 모드' };
 
     $('#viewSettings').innerHTML = '' +
-      '<div class="page-head"><h2>설정</h2><span>v0.7 · Gemini</span></div>' +
+      '<div class="page-head"><h2>설정</h2><span>v0.8 · Gemini</span></div>' +
 
       calcCardHtml() +
 
@@ -3186,7 +3441,7 @@
       '<div class="card">' +
         '<div class="card-title">이 앱에 대해</div>' +
         '<div class="about">' +
-          '<b>숟가락 칼로리 v0.7</b> — 사진 속 기준 물체(숟가락 4cm · 젓가락 21cm · 카드 8.5cm)로 그릇 지름을 추정하고, 담긴 양을 보정해 칼로리를 계산하는 프로토타입이에요. 사진 분석은 Google Gemini(무료 티어) 또는 OpenAI 중 고른 제공자로 동작해요.<br><br>' +
+          '<b>숟가락 칼로리 v0.8</b> — 사진 속 기준 물체(숟가락 4cm · 젓가락 21cm · 카드 8.5cm)로 그릇 지름을 추정하고, 담긴 양을 보정해 칼로리를 계산하는 프로토타입이에요. 사진 분석은 Google Gemini(무료 티어) 또는 OpenAI 중 고른 제공자로 동작해요.<br><br>' +
           '<b>한계</b> · 사진 한 장으로 그릇 깊이와 음식 높이를 정확히 알 수는 없어서, 양 보정 버튼으로 한 번 맞춰 주는 방식이에요. 계산값은 참고용이며 의료·영양 처방이 아닙니다.' +
         '</div>' +
       '</div>';
@@ -3411,6 +3666,9 @@
     switch (act) {
       case 'add':
         addCurrentToToday();
+        break;
+      case 'add-missed':
+        addMissedPhotoMeal();
         break;
       case 'retake':
         switchView('analyze');
